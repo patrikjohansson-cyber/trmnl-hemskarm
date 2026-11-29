@@ -139,11 +139,12 @@ const VARDAG = [
     fran: ASTRAKANGATAN, till: '9091001000003835', bakatMin: 35, kommande: 4 },
   { ...TUNNELBANA, kommande: 4 },
 ];
-// Helger och röda dagar: buss 541 åt båda hållen och tunnelbanan, 2 kommande var
+// Helger och röda dagar: bussar åt båda hållen och tunnelbanan, 2 kommande var.
+// linje: null = alla bussar som går direkt (541 på helger, även 543 och 518 på vardagar)
 const HELG = [
-  { el: 'bus541f', typ: 'bus', linje: '541', titel: 'Buss 541 → Frihetsvägen', fran_namn: 'Astrakangatan',
-    fran: ASTRAKANGATAN, till: '9091001000005875', bakatMin: 20, kommande: 2 },
-  { el: 'bus541v', typ: 'bus', linje: '541', titel: 'Buss 541 → Vällingby', fran_namn: 'Astrakangatan',
+  { el: 'busFrihet', typ: 'bus', linje: null, titel: 'Buss → Järfällabadet', fran_namn: 'Astrakangatan',
+    fran: ASTRAKANGATAN, till: '9091001000005875', bakatMin: 20, kommande: 2 },   // hållplats Frihetsvägen
+  { el: 'busVallingby', typ: 'bus', linje: null, titel: 'Buss → Vällingby', fran_namn: 'Astrakangatan',
     fran: ASTRAKANGATAN, till: '9091001000009103', bakatMin: 20, kommande: 2 },
   { ...TUNNELBANA, kommande: 2 },
 ];
@@ -282,7 +283,10 @@ function hamtaResor(g, till = g.till) {
     (data.journeys || []).forEach(j => {
       if (j.legs.length !== 1) return;
       const ben = j.legs[0];
-      if ((ben.transportation || {}).disassembledName !== g.linje) return;
+      const trafik = ben.transportation || {};
+      const linje = trafik.disassembledName;
+      if (g.linje && linje !== g.linje) return;
+      if (!g.linje && (trafik.product || {}).class !== 5) return;   // klass 5 = buss
       const avgPlan = ben.origin.departureTimePlanned;
       // Reseplanerarens egna meddelanden för just den här turen (hämtas live)
       (ben.infos || []).forEach(i => {
@@ -291,6 +295,7 @@ function hamtaResor(g, till = g.till) {
       });
       resor.set(avgPlan, {
         avgPlan,
+        linje,
         avgVantad: ben.origin.departureTimeEstimated || avgPlan,
         framme: ben.destination.arrivalTimeEstimated || ben.destination.arrivalTimePlanned,
         frammePlan: ben.destination.arrivalTimePlanned,        installd: (ben.realtimeStatus || []).some(s => String(s).includes('CANCEL')),
@@ -319,7 +324,7 @@ function radHtml(r, g, gatt) {
   const tagg = r.installd ? '<span class="dev light">Inställd</span>' : `<span class="info">${restid} min</span>`;
   const klass = ['row', gatt ? 'past' : '', r.installd ? 'cancelled' : ''].join(' ').trim();
   return `<div class="${klass}"><span class="t">${tidHtml(r.avgVantad, r.avgPlan, visaBada)}</span>` +
-         `<span class="badge ${g.typ}">${g.linje}</span>` +
+         `<span class="badge ${g.typ}">${r.linje || g.linje}</span>` +
          `<span class="via">→ <b>${tidHtml(r.framme, r.frammePlan, visaBada)}</b></span>${tagg}</div>`;
 }
 function laddaAvgangar(g) {
@@ -397,8 +402,9 @@ function esc(s) {
     `<div id="${g.el}"><div class="msg">Hämtar avgångar …</div></div>` +
     `<div class="stor" id="${g.el}-stor" hidden></div></div>`).join('');
 
-  grupper.forEach(laddaAvgangar);
+  // Kalendern först: den är snabb och ska synas även om SL svarar långsamt
   const data = laddaData(nu.iso);
+  grupper.forEach(laddaAvgangar);
   grupper.forEach(g => visaStorningar(g, data));
 })();
 </script>

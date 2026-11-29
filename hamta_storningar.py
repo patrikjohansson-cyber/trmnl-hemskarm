@@ -25,10 +25,10 @@ RESEPLANERARE = "https://journeyplanner.integration.sl.se/v2/trips"
 
 # Samma resor som på skärmen
 GRUPPER = {
-    "bus119": {"linje": "119", "fran": "9091001000003832", "till": "9091001000003835"},
-    "bus541f": {"linje": "541", "fran": "9091001000003832", "till": "9091001000005875"},
-    "bus541v": {"linje": "541", "fran": "9091001000003832", "till": "9091001000009103"},
-    "metro": {"linje": "19", "fran": "9091001000009101", "till": "9091001000009001"},
+    "bus119": {"linjer": ["119"], "fran": "9091001000003832", "till": "9091001000003835"},
+    "busFrihet": {"linjer": ["541", "543"], "fran": "9091001000003832", "till": "9091001000005875"},
+    "busVallingby": {"linjer": ["541", "543", "518"], "fran": "9091001000003832", "till": "9091001000009103"},
+    "metro": {"linjer": ["19"], "fran": "9091001000009101", "till": "9091001000009001"},
 }
 
 
@@ -83,14 +83,14 @@ def main() -> None:
     nu = datetime.now(TZ)
     resultat = {}
     try:
-        linjer = "&".join(f"line={l}" for l in sorted({g["linje"] for g in GRUPPER.values()}))
+        linjer = "&".join(f"line={l}" for l in sorted({l for g in GRUPPER.values() for l in g["linjer"]}))
         meddelanden = hamta_json(f"{STORNINGAR}?future=false&{linjer}")
         for namn, g in GRUPPER.items():
             stracka = hallplatser_pa_stracka(g)
             rubriker = []
             for m in meddelanden:
                 omfang = m.get("scope") or {}
-                if g["linje"] not in [str(l.get("designation")) for l in omfang.get("lines", [])]:
+                if not set(g["linjer"]) & {str(l.get("designation")) for l in omfang.get("lines", [])}:
                     continue
                 if ar_anlaggning(m) or not galler_nu(m, nu):
                     continue
