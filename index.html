@@ -85,7 +85,10 @@ body { width: 800px; height: 480px; overflow: hidden; }
 .day-l.today { background: var(--ink-0); color: var(--ink-3); }
 .ev { display: grid; grid-template-columns: 58px 1fr; gap: 8px; font-size: 16px; line-height: 1.25; }
 .ev .h { color: var(--ink-1); font-weight: 700; }
-.ev .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Långa titlar radbryts i stället för att klippas */
+.ev .n { overflow-wrap: anywhere; min-width: 0; }
+/* Tunn avdelare mellan Idag och dagarna efter */
+.day.today-block { padding-bottom: 6px; border-bottom: 1px solid var(--ink-2); }
 .ev .tom { color: var(--ink-1); }
 </style>
 </head>
@@ -313,7 +316,7 @@ function laddaData(idag) {
     const handelser = (data.kalender || []).filter(h => h.datum === datum)
       .sort((a, b) => (a.tid || '').localeCompare(b.tid || ''));
     const dag = document.createElement('div');
-    dag.className = 'day';
+    dag.className = datum === idag ? 'day today-block' : 'day';
     dag.innerHTML = `<span class="day-l${datum === idag ? ' today' : ''}">${etikett}</span>` +
       (handelser.length
         ? handelser.map(h => `<div class="ev"><span class="h">${h.tid || 'Heldag'}</span><span class="n">${esc(h.titel)}</span></div>`).join('')
