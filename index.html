@@ -52,6 +52,11 @@ body { width: 800px; height: 480px; overflow: hidden; }
 .row { display: grid; grid-template-columns: 74px 44px 1fr auto; align-items: center; height: 29px; gap: 8px; }
 .row .t { font-size: 24px; font-weight: 700; letter-spacing: -0.01em; }
 .row.cancelled .t { color: var(--ink-2); text-decoration: line-through; }
+/* Avgången som precis har gått visas nedtonad överst */
+.row.past .t, .row.past .via { color: var(--ink-2); }
+.row.past .badge.metro { background: var(--ink-2); color: var(--ink-3); }
+.row.past .badge.bus { border-color: var(--ink-2); color: var(--ink-2); }
+.row .via b { font-weight: 700; }
 .badge {
   height: 22px; display: inline-flex; align-items: center; justify-content: center;
   font-size: 15px; font-weight: 700; padding: 0 5px;
@@ -98,11 +103,11 @@ body { width: 800px; height: 480px; overflow: hidden; }
   <div class="s-body">
     <section class="dep">
       <div>
-        <div class="grp-h"><b>Buss 119 mot Spånga station</b><small>från Astrakangatan</small></div>
+        <div class="grp-h"><b>Buss 119 → Björnbodaskolan</b><small>från Astrakangatan</small></div>
         <div id="bus"><div class="msg">Hämtar avgångar …</div></div>
       </div>
       <div>
-        <div class="grp-h"><b>Tunnelbana mot T-Centralen</b><small>från Hässelby gård</small></div>
+        <div class="grp-h"><b>Tunnelbana → T-Centralen</b><small>från Hässelby gård</small></div>
         <div id="metro"><div class="msg">Hämtar avgångar …</div></div>
       </div>
     </section>
@@ -124,13 +129,14 @@ body { width: 800px; height: 480px; overflow: hidden; }
 <script>
 // ---- Inställningar ----
 const TZ = 'Europe/Stockholm';     // TRMNL tar skärmdumpen från en server i annan tidszon
-const ANTAL_AVGANGAR = 5;
-const SL = 'https://transport.integration.sl.se/v1/sites';
+const KOMMANDE = 4;                // antal kommande avgångar (plus den som precis gått)
+// SL:s reseplanerare ger både avgångs- och ankomsttid, och kräver ingen nyckel
+const RESEPLANERARE = 'https://journeyplanner.integration.sl.se/v2/trips';
 const GRUPPER = [
-  // Astrakangatan, buss 119, riktning 1 = mot Spånga station
-  { el: 'bus',   url: SL + '/3832/departures?transport=BUS&line=119&direction=1&forecast=120', typ: 'bus' },
-  // Hässelby gård, tunnelbana, riktning 2 = in mot stan (T-Centralen)
-  { el: 'metro', url: SL + '/9101/departures?transport=METRO&direction=2&forecast=120', typ: 'metro' },
+  // Buss 119 från Astrakangatan till Björnbodaskolan (mot Spånga station)
+  { el: 'bus', typ: 'bus', linje: '119', fran: '9091001000003832', till: '9091001000003835', bakatMin: 35 },
+  // Tunnelbana från Hässelby gård till T-Centralen
+  { el: 'metro', typ: 'metro', linje: '19', fran: '9091001000009101', till: '9091001000009001', bakatMin: 12 },
 ];
 
 // ---- Datum och tid i svensk tid ----
@@ -185,40 +191,98 @@ function manText(m) {
   return `Fullmåne om ${d} dagar`;
 }
 
-// ---- Avgångar från SL ----
-const minuter = s => { const [h, m] = s.slice(11, 16).split(':').map(Number); return h * 60 + m; };
-function radHtml(a, typ) {
-  const planerad = a.scheduled.slice(11, 16);
-  const forsening = a.expected ? minuter(a.expected) - minuter(a.scheduled) : 0;
-  const installd = a.state === 'CANCELLED';
-  let tagg = '';
-  if (installd) tagg = '<span class="dev light">Inställd</span>';
-  else if (forsening >= 2) tagg = `<span class="dev">+${forsening} min</span>`;
-  const via = typ === 'metro' ? `${a.destination} <em>· via T-Centralen</em>` : a.destination;
-  return `<div class="row${installd ? ' cancelled' : ''}"><span class="t">${planerad}</span>` +
-         `<span class="badge ${typ}">${a.line.designation}</span><span class="via">${via}</span>${tagg || '<span></span>'}</div>`;
+// ---- Hämtning ----
+// Synkrona anrop med flit: TRMNL tar skärmdumpen när sidan har laddat klart,
+// och då måste avgångarna redan stå på sidan.
+function hamtaJson(url) {
+  for (let forsok = 0; forsok < 3; forsok++) {
+    const x = new XMLHttpRequest();
+    x.open('GET', url, false);
+    try { x.send(); } catch (e) { /* nätverksfel, försök igen */ }
+    if (x.status === 200) return JSON.parse(x.responseText);
+    // 429 betyder att SL vill att vi saktar ner – vänta en stund och försök igen
+    const vantaTill = Date.now() + 800 * (forsok + 1);
+    while (Date.now() < vantaTill) { /* vänta */ }
+  }
+  throw new Error('Inget svar från ' + url);
 }
-async function laddaAvgangar(g) {
+
+// ---- Avgångar från SL ----
+function klockslag(utc) {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(utc));
+}
+function sokParametrar(g, tid) {
+  // Reseplaneraren vill ha datum och tid i svensk tid
+  const p = Object.fromEntries(new Intl.DateTimeFormat('sv-SE', {
+    timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false
+  }).formatToParts(tid).map(x => [x.type, x.value]));
+  return new URLSearchParams({
+    type_origin: 'any', name_origin: g.fran,
+    type_destination: 'any', name_destination: g.till,
+    calc_number_of_trips: '3',       // SL tillåter högst 3 per anrop
+    max_changes: '0',                // bara direktresor, inga byten
+    itd_date: p.year + p.month + p.day,
+    itd_time: p.hour + p.minute,
+    itd_trip_date_time_dep_arr: 'dep',
+  });
+}
+function hamtaResor(g) {
+  // Börjar en bit bakåt i tiden så att avgången som precis gått kommer med,
+  // och hämtar sedan vidare tills det finns tillräckligt många kommande
+  const nu = Date.now();
+  const resor = new Map();
+  let fran = new Date(nu - g.bakatMin * 60000);
+  for (let anrop = 0; anrop < 4; anrop++) {
+    const data = hamtaJson(RESEPLANERARE + '?' + sokParametrar(g, fran));
+    let senaste = null;
+    (data.journeys || []).forEach(j => {
+      if (j.legs.length !== 1) return;
+      const ben = j.legs[0];
+      if ((ben.transportation || {}).disassembledName !== g.linje) return;
+      const avgPlan = ben.origin.departureTimePlanned;
+      resor.set(avgPlan, {
+        avgPlan,
+        avgVantad: ben.origin.departureTimeEstimated || avgPlan,
+        framme: ben.destination.arrivalTimeEstimated || ben.destination.arrivalTimePlanned,
+        installd: (ben.realtimeStatus || []).some(s => String(s).includes('CANCEL')),
+      });
+      senaste = avgPlan;
+    });
+    const kommande = [...resor.values()].filter(r => new Date(r.avgVantad) >= nu).length;
+    if (kommande >= KOMMANDE || !senaste) break;
+    fran = new Date(new Date(senaste).getTime() + 60000);
+  }
+  const alla = [...resor.values()].sort((a, b) => a.avgPlan.localeCompare(b.avgPlan));
+  const gatt = alla.filter(r => new Date(r.avgVantad) < nu);
+  const kommande = alla.filter(r => new Date(r.avgVantad) >= nu).slice(0, KOMMANDE);
+  return { gatt: gatt[gatt.length - 1] || null, kommande };
+}
+function radHtml(r, g, gatt) {
+  const forsening = Math.round((new Date(r.avgVantad) - new Date(r.avgPlan)) / 60000);
+  let tagg = '';
+  if (r.installd) tagg = '<span class="dev light">Inställd</span>';
+  else if (!gatt && forsening >= 2) tagg = `<span class="dev">+${forsening} min</span>`;
+  const klass = ['row', gatt ? 'past' : '', r.installd ? 'cancelled' : ''].join(' ').trim();
+  return `<div class="${klass}"><span class="t">${klockslag(r.avgPlan)}</span>` +
+         `<span class="badge ${g.typ}">${g.linje}</span>` +
+         `<span class="via">Framme <b>${klockslag(r.framme)}</b></span>${tagg || '<span></span>'}</div>`;
+}
+function laddaAvgangar(g) {
   const el = document.getElementById(g.el);
   try {
-    const svar = await fetch(g.url);
-    if (!svar.ok) throw new Error(svar.status);
-    const data = await svar.json();
-    const lista = data.departures.slice(0, ANTAL_AVGANGAR);
-    el.innerHTML = lista.length
-      ? lista.map(a => radHtml(a, g.typ)).join('')
-      : '<div class="msg">Inga avgångar den närmaste timmen</div>';
+    const { gatt, kommande } = hamtaResor(g);
+    const rader = (gatt ? [radHtml(gatt, g, true)] : []).concat(kommande.map(r => radHtml(r, g, false)));
+    el.innerHTML = rader.length ? rader.join('') : '<div class="msg">Inga avgångar hittades</div>';
   } catch (e) {
     el.innerHTML = '<div class="msg">Kunde inte hämta avgångar från SL</div>';
   }
 }
 
 // ---- Kom ihåg och kalender från data.json ----
-async function laddaData(idag) {
+function laddaData(idag) {
   let data;
   try {
-    const svar = await fetch('data.json?t=' + Date.now());
-    data = await svar.json();
+    data = hamtaJson('data.json?t=' + Date.now());
   } catch (e) {
     return;
   }
@@ -253,7 +317,7 @@ function esc(s) {
 }
 
 // ---- Start ----
-(async function () {
+(function () {
   const nu = stockholmNu();
   document.getElementById('date').innerHTML =
     stor(dagNamn(nu.iso, { weekday: 'long', day: 'numeric', month: 'long' })) + `<span>v. ${isoVecka(nu.iso)}</span>`;
@@ -261,7 +325,8 @@ function esc(s) {
   const m = manfas();
   document.getElementById('moon').innerHTML = manIkon(m) + `<span>${manText(m)}</span>`;
 
-  await Promise.all([...GRUPPER.map(laddaAvgangar), laddaData(nu.iso)]);
+  GRUPPER.forEach(laddaAvgangar);
+  laddaData(nu.iso);
 })();
 </script>
 </body>
