@@ -55,7 +55,8 @@ body { width: 800px; height: 480px; overflow: hidden; }
 .tider .gammal { font-size: 13px; font-weight: 400; color: var(--ink-2); letter-spacing: 0; }
 .row .via { display: flex; align-items: center; gap: 6px; }
 .row .t { font-size: 24px; font-weight: 700; letter-spacing: -0.01em; }
-.row.cancelled .t { color: var(--ink-2); text-decoration: line-through; }
+/* Inställd: tiderna stryks över, men inte linjenummer eller etiketten "Inställd" */
+.row.cancelled .t, .row.cancelled .via { color: var(--ink-2); text-decoration: line-through; }
 /* Avgången som precis har gått visas nedtonad överst */
 .row.past .t, .row.past .via { color: var(--ink-2); text-decoration: line-through; }
 .row.past .badge.metro { background: var(--ink-2); color: var(--ink-3); }
@@ -91,8 +92,9 @@ body { width: 800px; height: 480px; overflow: hidden; }
 .ev .h { color: var(--ink-1); font-weight: 700; }
 /* Långa titlar radbryts i stället för att klippas */
 .ev .n { overflow-wrap: anywhere; min-width: 0; }
-/* Tunn avdelare mellan Idag och dagarna efter */
-.day.today-block { padding-bottom: 6px; border-bottom: 1px solid var(--ink-2); }
+/* Tunn avdelare mellan dagarna och indragna händelser */
+.day:not(:last-child) { padding-bottom: 6px; border-bottom: 1px solid var(--ink-2); }
+.ev { padding-left: 10px; }
 .ev .tom { color: var(--ink-1); }
 </style>
 </head>
@@ -139,8 +141,10 @@ const RESEPLANERARE = 'https://journeyplanner.integration.sl.se/v2/trips';
 const GRUPPER = [
   // Buss 119 från Astrakangatan till Björnbodaskolan (mot Spånga station)
   { el: 'bus', typ: 'bus', linje: '119', fran: '9091001000003832', till: '9091001000003835', bakatMin: 35 },
-  // Tunnelbana från Hässelby gård till T-Centralen
-  { el: 'metro', typ: 'metro', linje: '19', fran: '9091001000009101', till: '9091001000009001', bakatMin: 12 },
+  // Tunnelbana från Hässelby gård till T-Centralen. Alla tåg in mot stan visas,
+  // även de som vänder tidigare – de hittas via nästa station (Johannelund).
+  { el: 'metro', typ: 'metro', linje: '19', fran: '9091001000009101', till: '9091001000009001', bakatMin: 12,
+    allaVia: '9091001000009102' },
 ];
 
 // ---- Datum och tid i svensk tid ----
@@ -215,14 +219,14 @@ function hamtaJson(url) {
 function klockslag(utc) {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(utc));
 }
-function sokParametrar(g, tid) {
+function sokParametrar(g, tid, till) {
   // Reseplaneraren vill ha datum och tid i svensk tid
   const p = Object.fromEntries(new Intl.DateTimeFormat('sv-SE', {
     timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false
   }).formatToParts(tid).map(x => [x.type, x.value]));
   return new URLSearchParams({
     type_origin: 'any', name_origin: g.fran,
-    type_destination: 'any', name_destination: g.till,
+    type_destination: 'any', name_destination: till,
     calc_number_of_trips: '3',       // SL tillåter högst 3 per anrop
     max_changes: '0',                // bara direktresor, inga byten
     itd_date: p.year + p.month + p.day,
@@ -230,15 +234,17 @@ function sokParametrar(g, tid) {
     itd_trip_date_time_dep_arr: 'dep',
   });
 }
-function hamtaResor(g) {
+const hallplats = namn => String(namn || '').split(',')[0].trim().toLowerCase();
+const plusMinuter = (tid, min) => new Date(new Date(tid).getTime() + min * 60000).toISOString();
+function hamtaResor(g, till = g.till) {
   // Börjar en bit bakåt i tiden så att avgången som precis gått kommer med,
   // och hämtar sedan vidare tills det finns tillräckligt många kommande
   const nu = Date.now();
   const resor = new Map();
-  g.liveInfo = [];
+  g.liveInfo = g.liveInfo || [];
   let fran = new Date(nu - g.bakatMin * 60000);
   for (let anrop = 0; anrop < 4; anrop++) {
-    const data = hamtaJson(RESEPLANERARE + '?' + sokParametrar(g, fran));
+    const data = hamtaJson(RESEPLANERARE + '?' + sokParametrar(g, fran, till));
     let senaste = null;
     (data.journeys || []).forEach(j => {
       if (j.legs.length !== 1) return;
@@ -255,6 +261,8 @@ function hamtaResor(g) {
         avgVantad: ben.origin.departureTimeEstimated || avgPlan,
         framme: ben.destination.arrivalTimeEstimated || ben.destination.arrivalTimePlanned,
         frammePlan: ben.destination.arrivalTimePlanned,
+        slutstation: ((ben.transportation || {}).destination || {}).name || '',
+        hallplatser: (ben.stopSequence || []).map(s => hallplats(s.name)),
         installd: (ben.realtimeStatus || []).some(s => String(s).includes('CANCEL')),
       });
       senaste = avgPlan;
@@ -266,7 +274,25 @@ function hamtaResor(g) {
   const alla = [...resor.values()].sort((a, b) => a.avgPlan.localeCompare(b.avgPlan));
   const gatt = alla.filter(r => new Date(r.avgVantad) < nu);
   const kommande = alla.filter(r => new Date(r.avgVantad) >= nu).slice(0, KOMMANDE);
-  return { gatt: gatt[gatt.length - 1] || null, kommande };
+  return { gatt: gatt[gatt.length - 1] || null, kommande, alla };
+}
+function hamtaAllaInMotStan(g) {
+  // Alla tåg mot nästa station = alla tåg in mot stan, även de som vänder tidigare
+  const alla = hamtaResor(g, g.allaVia);
+  // Ankomsttider till T-Centralen för de tåg som går dit
+  const tc = hamtaResor(g);
+  const tcPerAvgang = new Map(tc.alla.map(r => [r.avgPlan, r]));
+  const exempel = tc.alla[0];
+  // Stationerna före T-Centralen – slutar ett tåg på någon av dem vänder det innan
+  const fore = new Set(exempel ? exempel.hallplatser.slice(0, -1) : []);
+  const restid = exempel ? minuterMellan(exempel.frammePlan, exempel.avgPlan) : null;
+  [alla.gatt, ...alla.kommande].filter(Boolean).forEach(r => {
+    const m = tcPerAvgang.get(r.avgPlan);
+    if (m) { r.framme = m.framme; r.frammePlan = m.frammePlan; }
+    else if (fore.has(hallplats(r.slutstation))) { r.kortTill = r.slutstation; }
+    else if (restid !== null) { r.frammePlan = plusMinuter(r.avgPlan, restid); r.framme = plusMinuter(r.avgVantad, restid); }
+  });
+  return alla;
 }
 const minuterMellan = (a, b) => Math.round((new Date(a) - new Date(b)) / 60000);
 function tidHtml(ny, planerad, visaBada) {
@@ -280,12 +306,14 @@ function radHtml(r, g, gatt) {
   const klass = ['row', gatt ? 'past' : '', r.installd ? 'cancelled' : ''].join(' ').trim();
   return `<div class="${klass}"><span class="t">${tidHtml(r.avgVantad, r.avgPlan, visaBada)}</span>` +
          `<span class="badge ${g.typ}">${g.linje}</span>` +
-         `<span class="via">→ <b>${tidHtml(r.framme, r.frammePlan, visaBada)}</b></span>${tagg}</div>`;
+         (r.kortTill
+           ? `<span class="via"><em>→ ${esc(r.kortTill)}</em></span>`   // vänder före T-Centralen
+           : `<span class="via">→ <b>${tidHtml(r.framme, r.frammePlan, visaBada)}</b></span>`) + `${tagg}</div>`;
 }
 function laddaAvgangar(g) {
   const el = document.getElementById(g.el);
   try {
-    const { gatt, kommande } = hamtaResor(g);
+    const { gatt, kommande } = g.allaVia ? hamtaAllaInMotStan(g) : hamtaResor(g);
     const rader = (gatt ? [radHtml(gatt, g, true)] : []).concat(kommande.map(r => radHtml(r, g, false)));
     el.innerHTML = rader.length ? rader.join('') : '<div class="msg">Inga avgångar hittades</div>';
   } catch (e) {
@@ -325,7 +353,7 @@ function laddaData(idag) {
     const handelser = (data.kalender || []).filter(h => h.datum === datum)
       .sort((a, b) => (a.tid || '').localeCompare(b.tid || ''));
     const dag = document.createElement('div');
-    dag.className = datum === idag ? 'day today-block' : 'day';
+    dag.className = 'day';
     dag.innerHTML = `<span class="day-l${datum === idag ? ' today' : ''}">${etikett}</span>` +
       (handelser.length
         ? handelser.map(h => `<div class="ev"><span class="h">${h.tid || 'Heldag'}</span><span class="n">${esc(h.titel)}</span></div>`).join('')
