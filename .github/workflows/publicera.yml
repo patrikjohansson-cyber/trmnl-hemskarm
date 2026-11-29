@@ -1,0 +1,64 @@
+# Bygger skärmsidan med färsk kalenderdata och publicerar den på GitHub Pages.
+# Körs vid varje push, var 15:e minut och manuellt från fliken Actions.
+name: Publicera skärmen
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  actions: write   # behövs för att hålla schemat vid liv (se sista steget)
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  bygg:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Installera kalenderbibliotek
+        run: pip install -r requirements.txt
+
+      - name: Bygg sidan
+        env:
+          GOOGLE_ICAL_URL: ${{ secrets.GOOGLE_ICAL_URL }}
+        run: |
+          mkdir -p _site
+          cp index.html _site/
+          python hamta_kalender.py _site/data.json
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      # GitHub stänger av scheman i publika repon efter 60 dagar utan aktivitet.
+      # Att aktivera flödet på nytt via API:et nollställer den räknaren.
+      - name: Håll schemat vid liv
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/publicera.yml/enable" || true
+
+  publicera:
+    needs: bygg
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
