@@ -1,10 +1,6 @@
 {
   "exempel": true,
   "uppdaterad": "2026-11-29T10:00:00+01:00",
-  "komIhag": [
-    { "datum": "2026-11-29", "text": "Ta med träningskläder" },
-    { "datum": "2026-11-29", "text": "Lämna tillbaka biblioteksböcker" }
-  ],
   "kalender": [
     { "datum": "2026-11-29", "tid": "15:30", "titel": "Tandläkare – Ella" },
     { "datum": "2026-11-29", "tid": "18:00", "titel": "Föräldramöte, skolan" },

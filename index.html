@@ -53,7 +53,7 @@ body { width: 800px; height: 480px; overflow: hidden; }
 .row .t { font-size: 24px; font-weight: 700; letter-spacing: -0.01em; }
 .row.cancelled .t { color: var(--ink-2); text-decoration: line-through; }
 /* Avgången som precis har gått visas nedtonad överst */
-.row.past .t, .row.past .via { color: var(--ink-2); }
+.row.past .t, .row.past .via { color: var(--ink-2); text-decoration: line-through; }
 .row.past .badge.metro { background: var(--ink-2); color: var(--ink-3); }
 .row.past .badge.bus { border-color: var(--ink-2); color: var(--ink-2); }
 .row .via b { font-weight: 700; }
@@ -71,14 +71,6 @@ body { width: 800px; height: 480px; overflow: hidden; }
 
 /* Högerspalt */
 .side { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow: hidden; }
-.remember { border: 3px solid var(--ink-0); flex: none; }
-.remember h3 {
-  margin: 0; background: var(--ink-0); color: var(--ink-3);
-  font-size: 15px; letter-spacing: .08em; text-transform: uppercase; padding: 4px 10px;
-}
-.remember ul { list-style: none; margin: 0; padding: 6px 10px 8px; display: grid; gap: 4px; }
-.remember li { font-size: 20px; font-weight: 700; line-height: 1.2; display: flex; gap: 8px; }
-.remember li::before { content: ""; flex: 0 0 12px; height: 12px; border: 2px solid var(--ink-0); margin-top: 5px; }
 
 .cal { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; overflow: hidden; }
 .cal-h { font-size: 15px; letter-spacing: .08em; text-transform: uppercase; font-weight: 700; border-bottom: 2px solid var(--ink-0); padding-bottom: 2px; flex: none; }
@@ -88,6 +80,7 @@ body { width: 800px; height: 480px; overflow: hidden; }
 .ev { display: grid; grid-template-columns: 58px 1fr; gap: 8px; font-size: 16px; line-height: 1.25; }
 .ev .h { color: var(--ink-1); font-weight: 700; }
 .ev .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev .tom { color: var(--ink-1); }
 </style>
 </head>
 <body>
@@ -115,10 +108,6 @@ body { width: 800px; height: 480px; overflow: hidden; }
     <div class="s-div"></div>
 
     <aside class="side">
-      <div class="remember" id="remember" hidden>
-        <h3>Kom ihåg idag</h3>
-        <ul id="remember-list"></ul>
-      </div>
       <div class="cal" id="cal">
         <div class="cal-h">Kalender</div>
       </div>
@@ -265,7 +254,7 @@ function radHtml(r, g, gatt) {
   const klass = ['row', gatt ? 'past' : '', r.installd ? 'cancelled' : ''].join(' ').trim();
   return `<div class="${klass}"><span class="t">${klockslag(r.avgPlan)}</span>` +
          `<span class="badge ${g.typ}">${g.linje}</span>` +
-         `<span class="via">Framme <b>${klockslag(r.framme)}</b></span>${tagg || '<span></span>'}</div>`;
+         `<span class="via">→ <b>${klockslag(r.framme)}</b></span>${tagg || '<span></span>'}</div>`;
 }
 function laddaAvgangar(g) {
   const el = document.getElementById(g.el);
@@ -287,24 +276,18 @@ function laddaData(idag) {
     return;
   }
 
-  const idagLista = (data.komIhag || []).filter(x => x.datum === idag);
-  if (idagLista.length) {
-    document.getElementById('remember-list').innerHTML = idagLista.map(x => `<li>${esc(x.text)}</li>`).join('');
-    document.getElementById('remember').hidden = false;
-  }
-
+  // Kalendern visar bara idag och i morgon, även när en dag är tom
   const cal = document.getElementById('cal');
   const imorgon = plusDagar(idag, 1);
-  const perDag = {};
-  (data.kalender || []).filter(h => h.datum >= idag).forEach(h => (perDag[h.datum] ||= []).push(h));
-  Object.keys(perDag).sort().forEach(datum => {
-    const etikett = datum === idag ? 'Idag' : datum === imorgon ? 'I morgon'
-      : stor(dagNamn(datum, { weekday: 'short' }).replace('.', '')) + ' ' + dagNamn(datum, { day: 'numeric', month: 'short' }).replace('.', '');
+  [[idag, 'Idag'], [imorgon, 'I morgon']].forEach(([datum, etikett]) => {
+    const handelser = (data.kalender || []).filter(h => h.datum === datum)
+      .sort((a, b) => (a.tid || '').localeCompare(b.tid || ''));
     const dag = document.createElement('div');
     dag.className = 'day';
     dag.innerHTML = `<span class="day-l${datum === idag ? ' today' : ''}">${etikett}</span>` +
-      perDag[datum].sort((a, b) => (a.tid || '').localeCompare(b.tid || ''))
-        .map(h => `<div class="ev"><span class="h">${h.tid || 'Heldag'}</span><span class="n">${esc(h.titel)}</span></div>`).join('');
+      (handelser.length
+        ? handelser.map(h => `<div class="ev"><span class="h">${h.tid || 'Heldag'}</span><span class="n">${esc(h.titel)}</span></div>`).join('')
+        : '<div class="ev"><span class="h"></span><span class="n tom">Inget inplanerat</span></div>');
     cal.appendChild(dag);
   });
   // Ta bort dagar längst ner tills allt får plats
