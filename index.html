@@ -276,10 +276,16 @@ function laddaData(idag) {
     return;
   }
 
-  // Kalendern visar bara idag och i morgon, även när en dag är tom
+  // Kalendern visar idag och i morgon (även tomma), och därefter dagar med
+  // händelser upp till en vecka fram – så långt det får plats
   const cal = document.getElementById('cal');
   const imorgon = plusDagar(idag, 1);
-  [[idag, 'Idag'], [imorgon, 'I morgon']].forEach(([datum, etikett]) => {
+  const sista = plusDagar(idag, 6);
+  const datumMedHandelser = [...new Set((data.kalender || []).map(h => h.datum))]
+    .filter(d => d > imorgon && d <= sista).sort();
+  const visa = [[idag, 'Idag'], [imorgon, 'I morgon']].concat(datumMedHandelser.map(d => [d,
+    stor(dagNamn(d, { weekday: 'short' }).replace('.', '')) + ' ' + dagNamn(d, { day: 'numeric', month: 'short' }).replace('.', '')]));
+  visa.forEach(([datum, etikett]) => {
     const handelser = (data.kalender || []).filter(h => h.datum === datum)
       .sort((a, b) => (a.tid || '').localeCompare(b.tid || ''));
     const dag = document.createElement('div');

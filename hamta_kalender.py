@@ -1,7 +1,7 @@
 """Hämtar den gemensamma Google-kalendern och skriver data.json för skärmen.
 
 Kalenderns hemliga iCal-adress läses från miljövariabeln GOOGLE_ICAL_URL
-(en hemlighet i GitHub). Bara titel och tid för idag och i morgon skrivs ut,
+(en hemlighet i GitHub). Bara titel och tid för de närmaste sju dagarna skrivs ut,
 eftersom sidan är publik.
 
 Användning: python hamta_kalender.py <utfil>
@@ -18,6 +18,7 @@ import icalendar
 import recurring_ical_events
 
 TZ = ZoneInfo("Europe/Stockholm")
+ANTAL_DAGAR = 7   # idag och sex dagar framåt; skärmen visar så många som får plats
 
 
 def main() -> None:
@@ -35,9 +36,9 @@ def main() -> None:
     kalender = icalendar.Calendar.from_ical(innehall)
 
     idag = datetime.now(TZ).date()
-    dagar = [idag, idag + timedelta(days=1)]
+    dagar = [idag + timedelta(days=n) for n in range(ANTAL_DAGAR)]
     start = datetime.combine(idag, datetime.min.time(), TZ)
-    slut = start + timedelta(days=2)
+    slut = start + timedelta(days=ANTAL_DAGAR)
 
     handelser = []
     # Återkommande händelser räknas ut av recurring_ical_events
