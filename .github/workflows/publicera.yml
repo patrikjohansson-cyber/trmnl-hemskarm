@@ -40,6 +40,7 @@ jobs:
           mkdir -p _site
           cp index.html _site/
           python hamta_kalender.py _site/data.json
+          python hamta_storningar.py _site/data.json
 
       - uses: actions/upload-pages-artifact@v3
         with:

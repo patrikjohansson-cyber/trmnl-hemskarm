@@ -68,6 +68,12 @@ body { width: 800px; height: 480px; overflow: hidden; }
 .row .dev { font-size: 13px; font-weight: 700; background: var(--ink-1); color: var(--ink-3); padding: 1px 6px; }
 .row .dev.light { background: var(--ink-2); color: var(--ink-0); }
 .msg { font-size: 16px; color: var(--ink-1); padding: 4px 0; }
+/* Störningsrad – syns bara när SL har ett meddelande som berör sträckan */
+.stor { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 15px; font-weight: 700; color: var(--ink-1); }
+.stor[hidden] { display: none; }
+.stor .ikon { flex: none; width: 18px; height: 18px; background: var(--ink-0); color: var(--ink-3); display: inline-flex; align-items: center; justify-content: center; font-size: 14px; }
+.stor .text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.stor .fler { flex: none; font-weight: 400; }
 
 /* Högerspalt */
 .side { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow: hidden; }
@@ -98,10 +104,12 @@ body { width: 800px; height: 480px; overflow: hidden; }
       <div>
         <div class="grp-h"><b>Buss 119 → Björnbodaskolan</b><small>från Astrakangatan</small></div>
         <div id="bus"><div class="msg">Hämtar avgångar …</div></div>
+        <div class="stor" id="bus-stor" hidden></div>
       </div>
       <div>
         <div class="grp-h"><b>Tunnelbana → T-Centralen</b><small>från Hässelby gård</small></div>
         <div id="metro"><div class="msg">Hämtar avgångar …</div></div>
+        <div class="stor" id="metro-stor" hidden></div>
       </div>
     </section>
 
@@ -220,6 +228,7 @@ function hamtaResor(g) {
   // och hämtar sedan vidare tills det finns tillräckligt många kommande
   const nu = Date.now();
   const resor = new Map();
+  g.liveInfo = [];
   let fran = new Date(nu - g.bakatMin * 60000);
   for (let anrop = 0; anrop < 4; anrop++) {
     const data = hamtaJson(RESEPLANERARE + '?' + sokParametrar(g, fran));
@@ -229,6 +238,11 @@ function hamtaResor(g) {
       const ben = j.legs[0];
       if ((ben.transportation || {}).disassembledName !== g.linje) return;
       const avgPlan = ben.origin.departureTimePlanned;
+      // Reseplanerarens egna meddelanden för just den här turen (hämtas live)
+      (ben.infos || []).forEach(i => {
+        const t = String(i.subtitle || i.title || i.urlText || i.content || '').replace(/<[^>]*>/g, '').trim();
+        if (t && !g.liveInfo.includes(t)) g.liveInfo.push(t.slice(0, 90));
+      });
       resor.set(avgPlan, {
         avgPlan,
         avgVantad: ben.origin.departureTimeEstimated || avgPlan,
@@ -267,13 +281,23 @@ function laddaAvgangar(g) {
   }
 }
 
-// ---- Kom ihåg och kalender från data.json ----
+function visaStorningar(g, data) {
+  // Störningar från GitHub-körningen plus reseplanerarens live-meddelanden
+  const lista = [...new Set([...((data && data.storningar && data.storningar[g.el]) || []), ...(g.liveInfo || [])])];
+  if (!lista.length) return;
+  const el = document.getElementById(g.el + '-stor');
+  el.innerHTML = `<span class="ikon">!</span><span class="text">${esc(lista[0])}</span>` +
+    (lista.length > 1 ? `<span class="fler">+${lista.length - 1}</span>` : '');
+  el.hidden = false;
+}
+
+// ---- Kalender och störningar från data.json ----
 function laddaData(idag) {
   let data;
   try {
     data = hamtaJson('data.json?t=' + Date.now());
   } catch (e) {
-    return;
+    return null;
   }
 
   // Kalendern visar idag och i morgon (även tomma), och därefter dagar med
@@ -300,6 +324,7 @@ function laddaData(idag) {
   while (cal.scrollHeight > cal.clientHeight && cal.querySelectorAll('.day').length > 1) {
     cal.lastElementChild.remove();
   }
+  return data;
 }
 function esc(s) {
   return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -315,7 +340,8 @@ function esc(s) {
   document.getElementById('moon').innerHTML = manIkon(m) + `<span>${manText(m)}</span>`;
 
   GRUPPER.forEach(laddaAvgangar);
-  laddaData(nu.iso);
+  const data = laddaData(nu.iso);
+  GRUPPER.forEach(g => visaStorningar(g, data));
 })();
 </script>
 </body>
