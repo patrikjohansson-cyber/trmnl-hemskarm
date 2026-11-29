@@ -27,7 +27,12 @@ def main() -> None:
         sys.exit("GOOGLE_ICAL_URL saknas – lägg in kalenderns hemliga adress som hemlighet i GitHub.")
 
     with urllib.request.urlopen(adress, timeout=30) as svar:
-        kalender = icalendar.Calendar.from_ical(svar.read())
+        innehall = svar.read()
+    if not innehall.lstrip().startswith(b"BEGIN:VCALENDAR"):
+        # Google svarar med en inloggningssida om adressen inte är den hemliga iCal-adressen
+        sys.exit("Svaret är ingen kalenderfil. Kontrollera att GOOGLE_ICAL_URL är kalenderns "
+                 "\"Hemlig adress i iCal-format\" och inte den offentliga adressen.")
+    kalender = icalendar.Calendar.from_ical(innehall)
 
     idag = datetime.now(TZ).date()
     dagar = [idag, idag + timedelta(days=1)]
