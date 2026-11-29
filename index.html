@@ -312,9 +312,12 @@ function hamtaResor(g, till = g.till) {
   return { gatt: gatt[gatt.length - 1] || null, kommande };
 }
 const minuterMellan = (a, b) => Math.round((new Date(a) - new Date(b)) / 60000);
-function tidHtml(ny, planerad, visaBada) {
+function tidHtml(ny, planerad, visaBada, baraSenare = false) {
   // Vid försening (minst 2 min) visas den nya tiden med den gamla under
-  if (!visaBada || !planerad || Math.abs(minuterMellan(ny, planerad)) < 2) return klockslag(planerad || ny);
+  const skillnad = planerad ? minuterMellan(ny, planerad) : 0;
+  // Tidig ankomst: visa bara den beräknade tiden, utan överstruken tid
+  if (baraSenare && visaBada && skillnad <= -2) return klockslag(ny);
+  if (!visaBada || !planerad || Math.abs(skillnad) < 2) return klockslag(planerad || ny);
   return `<span class="tider"><span>${klockslag(ny)}</span><span class="gammal">${klockslag(planerad)}</span></span>`;
 }
 function radHtml(r, g, gatt) {
@@ -325,7 +328,7 @@ function radHtml(r, g, gatt) {
   const klass = ['row', gatt ? 'past' : '', r.installd ? 'cancelled' : ''].join(' ').trim();
   return `<div class="${klass}"><span class="t">${tidHtml(r.avgVantad, r.avgPlan, visaBada)}</span>` +
          `<span class="badge ${g.typ}">${r.linje || g.linje}</span>` +
-         `<span class="via">→ <b>${tidHtml(r.framme, r.frammePlan, visaBada)}</b></span>${tagg}</div>`;
+         `<span class="via">→ <b>${tidHtml(r.framme, r.frammePlan, visaBada, true)}</b></span>${tagg}</div>`;
 }
 function laddaAvgangar(g) {
   const el = document.getElementById(g.el);
