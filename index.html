@@ -293,10 +293,7 @@ function hamtaResor(g, till = g.till) {
         avgPlan,
         avgVantad: ben.origin.departureTimeEstimated || avgPlan,
         framme: ben.destination.arrivalTimeEstimated || ben.destination.arrivalTimePlanned,
-        frammePlan: ben.destination.arrivalTimePlanned,
-        // Antal hållplatser fram till målet (listan innehåller även avgångshållplatsen)
-        antalHpl: Math.max(0, (ben.stopSequence || []).length - 1),
-        installd: (ben.realtimeStatus || []).some(s => String(s).includes('CANCEL')),
+        frammePlan: ben.destination.arrivalTimePlanned,        installd: (ben.realtimeStatus || []).some(s => String(s).includes('CANCEL')),
       });
       senaste = avgPlan;
     });
@@ -317,10 +314,9 @@ function tidHtml(ny, planerad, visaBada) {
 }
 function radHtml(r, g, gatt) {
   const visaBada = !gatt && !r.installd;
-  // Högerställt: "Inställd", annars total restid och antal hållplatser
+  // Högerställt: "Inställd", annars total restid
   const restid = minuterMellan(r.framme, r.avgVantad);
-  const tagg = r.installd ? '<span class="dev light">Inställd</span>'
-    : `<span class="info">${restid} min${r.antalHpl ? ` · ${r.antalHpl} hpl` : ''}</span>`;
+  const tagg = r.installd ? '<span class="dev light">Inställd</span>' : `<span class="info">${restid} min</span>`;
   const klass = ['row', gatt ? 'past' : '', r.installd ? 'cancelled' : ''].join(' ').trim();
   return `<div class="${klass}"><span class="t">${tidHtml(r.avgVantad, r.avgPlan, visaBada)}</span>` +
          `<span class="badge ${g.typ}">${g.linje}</span>` +
