@@ -49,7 +49,11 @@ body { width: 800px; height: 480px; overflow: hidden; }
 }
 .grp-h b { font-size: 19px; }
 .grp-h small { font-size: 13px; color: var(--ink-1); }
-.row { display: grid; grid-template-columns: 74px 44px 1fr auto; align-items: center; height: 29px; gap: 8px; }
+.row { display: grid; grid-template-columns: 74px 44px 1fr auto; align-items: center; min-height: 29px; gap: 8px; }
+/* Vid försening: ny tid överst, den tid som inte gäller längre under, mindre och grå */
+.tider { display: inline-flex; flex-direction: column; line-height: 1.05; }
+.tider .gammal { font-size: 13px; font-weight: 400; color: var(--ink-2); letter-spacing: 0; }
+.row .via { display: flex; align-items: center; gap: 6px; }
 .row .t { font-size: 24px; font-weight: 700; letter-spacing: -0.01em; }
 .row.cancelled .t { color: var(--ink-2); text-decoration: line-through; }
 /* Avgången som precis har gått visas nedtonad överst */
@@ -250,6 +254,7 @@ function hamtaResor(g) {
         avgPlan,
         avgVantad: ben.origin.departureTimeEstimated || avgPlan,
         framme: ben.destination.arrivalTimeEstimated || ben.destination.arrivalTimePlanned,
+        frammePlan: ben.destination.arrivalTimePlanned,
         installd: (ben.realtimeStatus || []).some(s => String(s).includes('CANCEL')),
       });
       senaste = avgPlan;
@@ -263,15 +268,19 @@ function hamtaResor(g) {
   const kommande = alla.filter(r => new Date(r.avgVantad) >= nu).slice(0, KOMMANDE);
   return { gatt: gatt[gatt.length - 1] || null, kommande };
 }
+const minuterMellan = (a, b) => Math.round((new Date(a) - new Date(b)) / 60000);
+function tidHtml(ny, planerad, visaBada) {
+  // Vid försening (minst 2 min) visas den nya tiden med den gamla under
+  if (!visaBada || !planerad || Math.abs(minuterMellan(ny, planerad)) < 2) return klockslag(planerad || ny);
+  return `<span class="tider"><span>${klockslag(ny)}</span><span class="gammal">${klockslag(planerad)}</span></span>`;
+}
 function radHtml(r, g, gatt) {
-  const forsening = Math.round((new Date(r.avgVantad) - new Date(r.avgPlan)) / 60000);
-  let tagg = '';
-  if (r.installd) tagg = '<span class="dev light">Inställd</span>';
-  else if (!gatt && forsening >= 2) tagg = `<span class="dev">+${forsening} min</span>`;
+  const visaBada = !gatt && !r.installd;
+  const tagg = r.installd ? '<span class="dev light">Inställd</span>' : '<span></span>';
   const klass = ['row', gatt ? 'past' : '', r.installd ? 'cancelled' : ''].join(' ').trim();
-  return `<div class="${klass}"><span class="t">${klockslag(r.avgPlan)}</span>` +
+  return `<div class="${klass}"><span class="t">${tidHtml(r.avgVantad, r.avgPlan, visaBada)}</span>` +
          `<span class="badge ${g.typ}">${g.linje}</span>` +
-         `<span class="via">→ <b>${klockslag(r.framme)}</b></span>${tagg || '<span></span>'}</div>`;
+         `<span class="via">→ <b>${tidHtml(r.framme, r.frammePlan, visaBada)}</b></span>${tagg}</div>`;
 }
 function laddaAvgangar(g) {
   const el = document.getElementById(g.el);
