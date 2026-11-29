@@ -9,6 +9,7 @@ Användning: python hamta_kalender.py <utfil>
 
 import json
 import os
+import re
 import sys
 import urllib.request
 from datetime import date, datetime, timedelta
@@ -23,17 +24,29 @@ ANTAL_DAGAR = 7   # idag och sex dagar framåt; skärmen visar så många som f�
 
 def main() -> None:
     utfil = sys.argv[1] if len(sys.argv) > 1 else "data.json"
-    adress = os.environ.get("GOOGLE_ICAL_URL", "").strip()
-    if not adress:
+    # Flera kalendrar går bra: adresserna skiljs åt med radbrytning, mellanslag eller komma
+    adresser = [a for a in re.split(r"[\s,]+", os.environ.get("GOOGLE_ICAL_URL", "")) if a]
+    if not adresser:
         sys.exit("GOOGLE_ICAL_URL saknas – lägg in kalenderns hemliga adress som hemlighet i GitHub.")
 
-    with urllib.request.urlopen(adress, timeout=30) as svar:
-        innehall = svar.read()
-    if not innehall.lstrip().startswith(b"BEGIN:VCALENDAR"):
-        # Google svarar med en inloggningssida om adressen inte är den hemliga iCal-adressen
-        sys.exit("Svaret är ingen kalenderfil. Kontrollera att GOOGLE_ICAL_URL är kalenderns "
-                 "\"Hemlig adress i iCal-format\" och inte den offentliga adressen.")
-    kalender = icalendar.Calendar.from_ical(innehall)
+    kalendrar = []
+    for nr, adress in enumerate(adresser, start=1):
+        # Adresserna är hemliga, så bara kalenderns nummer skrivs ut i loggen
+        try:
+            with urllib.request.urlopen(adress, timeout=30) as svar:
+                innehall = svar.read()
+        except Exception as fel:
+            print(f"Kalender {nr}: kunde inte hämtas ({type(fel).__name__}), hoppar över den")
+            continue
+        if not innehall.lstrip().startswith(b"BEGIN:VCALENDAR"):
+            # Google svarar med en inloggningssida om adressen inte är den hemliga iCal-adressen
+            print(f"Kalender {nr}: svaret är ingen kalenderfil. Kontrollera att adressen är "
+                  "\"Hemlig adress i iCal-format\" eller en offentlig .ics-adress. Hoppar över den.")
+            continue
+        kalendrar.append(icalendar.Calendar.from_ical(innehall))
+    if not kalendrar:
+        sys.exit("Ingen av kalendrarna kunde läsas.")
+    print(f"Läste {len(kalendrar)} av {len(adresser)} kalendrar")
 
     idag = datetime.now(TZ).date()
     dagar = [idag + timedelta(days=n) for n in range(ANTAL_DAGAR)]
@@ -42,7 +55,8 @@ def main() -> None:
 
     handelser = []
     # Återkommande händelser räknas ut av recurring_ical_events
-    for h in recurring_ical_events.of(kalender).between(start, slut):
+    alla = [h for k in kalendrar for h in recurring_ical_events.of(k).between(start, slut)]
+    for h in alla:
         titel = str(h.get("SUMMARY", "")).strip() or "(utan titel)"
         borjar = h.get("DTSTART").dt
         slutar = h.get("DTEND").dt if h.get("DTEND") else None
@@ -58,7 +72,9 @@ def main() -> None:
                 if borjar <= dag <= sista:
                     handelser.append({"datum": dag.isoformat(), "tid": None, "titel": titel})
 
-    handelser.sort(key=lambda x: (x["datum"], x["tid"] or ""))
+    # Samma händelse kan finnas i flera kalendrar – visa den bara en gång
+    unika = {(h["datum"], h["tid"], h["titel"]): h for h in handelser}
+    handelser = sorted(unika.values(), key=lambda x: (x["datum"], x["tid"] or ""))
     data = {"uppdaterad": datetime.now(TZ).isoformat(timespec="seconds"), "kalender": handelser}
     with open(utfil, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
