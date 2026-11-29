@@ -25,7 +25,9 @@ RESEPLANERARE = "https://journeyplanner.integration.sl.se/v2/trips"
 
 # Samma resor som på skärmen
 GRUPPER = {
-    "bus": {"linje": "119", "fran": "9091001000003832", "till": "9091001000003835"},
+    "bus119": {"linje": "119", "fran": "9091001000003832", "till": "9091001000003835"},
+    "bus541f": {"linje": "541", "fran": "9091001000003832", "till": "9091001000005875"},
+    "bus541v": {"linje": "541", "fran": "9091001000003832", "till": "9091001000009103"},
     "metro": {"linje": "19", "fran": "9091001000009101", "till": "9091001000009001"},
 }
 
@@ -81,7 +83,7 @@ def main() -> None:
     nu = datetime.now(TZ)
     resultat = {}
     try:
-        linjer = "&".join(f"line={g['linje']}" for g in GRUPPER.values())
+        linjer = "&".join(f"line={l}" for l in sorted({g["linje"] for g in GRUPPER.values()}))
         meddelanden = hamta_json(f"{STORNINGAR}?future=false&{linjer}")
         for namn, g in GRUPPER.items():
             stracka = hallplatser_pa_stracka(g)

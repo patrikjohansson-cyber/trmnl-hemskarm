@@ -109,18 +109,8 @@ body { width: 800px; height: 480px; overflow: hidden; }
   </div>
 
   <div class="s-body">
-    <section class="dep">
-      <div>
-        <div class="grp-h"><b>Buss 119 → Björnbodaskolan</b><small>från Astrakangatan</small></div>
-        <div id="bus"><div class="msg">Hämtar avgångar …</div></div>
-        <div class="stor" id="bus-stor" hidden></div>
-      </div>
-      <div>
-        <div class="grp-h"><b>Tunnelbana → T-Centralen</b><small>från Hässelby gård</small></div>
-        <div id="metro"><div class="msg">Hämtar avgångar …</div></div>
-        <div class="stor" id="metro-stor" hidden></div>
-      </div>
-    </section>
+    <!-- Avgångsgrupperna byggs av skriptet: olika på vardagar och helger -->
+    <section class="dep" id="dep"></section>
 
     <div class="s-div"></div>
 
@@ -135,16 +125,24 @@ body { width: 800px; height: 480px; overflow: hidden; }
 <script>
 // ---- Inställningar ----
 const TZ = 'Europe/Stockholm';     // TRMNL tar skärmdumpen från en server i annan tidszon
-const KOMMANDE = 4;                // antal kommande avgångar (plus den som precis gått)
 // SL:s reseplanerare ger både avgångs- och ankomsttid, och kräver ingen nyckel
 const RESEPLANERARE = 'https://journeyplanner.integration.sl.se/v2/trips';
-const GRUPPER = [
-  // Buss 119 från Astrakangatan till Björnbodaskolan (mot Spånga station)
-  { el: 'bus', typ: 'bus', linje: '119', fran: '9091001000003832', till: '9091001000003835', bakatMin: 35 },
-  // Tunnelbana från Hässelby gård till T-Centralen. Alla tåg in mot stan visas,
-  // även de som vänder tidigare – de hittas via nästa station (Johannelund).
-  { el: 'metro', typ: 'metro', linje: '19', fran: '9091001000009101', till: '9091001000009001', bakatMin: 12,
-    allaVia: '9091001000009102' },
+const ASTRAKANGATAN = '9091001000003832';
+const TUNNELBANA = { el: 'metro', typ: 'metro', linje: '19', titel: 'Tunnelbana → T-Centralen', fran_namn: 'Hässelby gård',
+  fran: '9091001000009101', till: '9091001000009001', bakatMin: 12 };
+// Vardagar: buss 119 och tunnelbanan, 4 kommande avgångar var (plus den som precis gått)
+const VARDAG = [
+  { el: 'bus119', typ: 'bus', linje: '119', titel: 'Buss 119 → Björnbodaskolan', fran_namn: 'Astrakangatan',
+    fran: ASTRAKANGATAN, till: '9091001000003835', bakatMin: 35, kommande: 4 },
+  { ...TUNNELBANA, kommande: 4 },
+];
+// Helger och röda dagar: buss 541 åt båda hållen och tunnelbanan, 2 kommande var
+const HELG = [
+  { el: 'bus541f', typ: 'bus', linje: '541', titel: 'Buss 541 → Frihetsvägen', fran_namn: 'Astrakangatan',
+    fran: ASTRAKANGATAN, till: '9091001000005875', bakatMin: 20, kommande: 2 },
+  { el: 'bus541v', typ: 'bus', linje: '541', titel: 'Buss 541 → Vällingby', fran_namn: 'Astrakangatan',
+    fran: ASTRAKANGATAN, till: '9091001000009103', bakatMin: 20, kommande: 2 },
+  { ...TUNNELBANA, kommande: 2 },
 ];
 
 // ---- Datum och tid i svensk tid ----
@@ -171,6 +169,40 @@ function plusDagar(iso, n) {
   return d.toISOString().slice(0, 10);
 }
 const stor = s => s.charAt(0).toUpperCase() + s.slice(1);
+
+// ---- Helger och röda dagar ----
+function pasken(ar) {
+  // Påskdagen enligt den gregorianska kalendern (Gauss/Meeus)
+  const a = ar % 19, b = Math.floor(ar / 100), c = ar % 100, d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const manad = Math.floor((h + l - 7 * m + 114) / 31), dag = ((h + l - 7 * m + 114) % 31) + 1;
+  return `${ar}-${String(manad).padStart(2, '0')}-${String(dag).padStart(2, '0')}`;
+}
+function forstaVeckodag(fran, veckodag) {
+  // Första datumet från och med "fran" som infaller på veckodag (0 = söndag, 6 = lördag)
+  let d = fran;
+  while (new Date(d + 'T12:00:00Z').getUTCDay() !== veckodag) d = plusDagar(d, 1);
+  return d;
+}
+function rodaDagar(ar) {
+  const pask = pasken(ar);
+  return new Set([
+    `${ar}-01-01`, `${ar}-01-06`, `${ar}-05-01`, `${ar}-06-06`, `${ar}-12-25`, `${ar}-12-26`,
+    plusDagar(pask, -2), pask, plusDagar(pask, 1),     // långfredag, påskdagen, annandag påsk
+    plusDagar(pask, 39), plusDagar(pask, 49),           // Kristi himmelsfärd, pingstdagen
+    forstaVeckodag(`${ar}-06-20`, 6),                   // midsommardagen
+    forstaVeckodag(`${ar}-10-31`, 6),                   // alla helgons dag
+    // Aftnar som inte är röda men där SL kör helgtrafik
+    plusDagar(forstaVeckodag(`${ar}-06-20`, 6), -1),    // midsommarafton
+    `${ar}-12-24`, `${ar}-12-31`,                       // julafton, nyårsafton
+  ]);
+}
+function arHelg(iso) {
+  const veckodag = new Date(iso + 'T12:00:00Z').getUTCDay();
+  return veckodag === 0 || veckodag === 6 || rodaDagar(Number(iso.slice(0, 4))).has(iso);
+}
 
 // ---- Månfas ----
 function manfas() {
@@ -234,8 +266,6 @@ function sokParametrar(g, tid, till) {
     itd_trip_date_time_dep_arr: 'dep',
   });
 }
-const hallplats = namn => String(namn || '').split(',')[0].trim().toLowerCase();
-const plusMinuter = (tid, min) => new Date(new Date(tid).getTime() + min * 60000).toISOString();
 function hamtaResor(g, till = g.till) {
   // Börjar en bit bakåt i tiden så att avgången som precis gått kommer med,
   // och hämtar sedan vidare tills det finns tillräckligt många kommande
@@ -261,38 +291,18 @@ function hamtaResor(g, till = g.till) {
         avgVantad: ben.origin.departureTimeEstimated || avgPlan,
         framme: ben.destination.arrivalTimeEstimated || ben.destination.arrivalTimePlanned,
         frammePlan: ben.destination.arrivalTimePlanned,
-        slutstation: ((ben.transportation || {}).destination || {}).name || '',
-        hallplatser: (ben.stopSequence || []).map(s => hallplats(s.name)),
         installd: (ben.realtimeStatus || []).some(s => String(s).includes('CANCEL')),
       });
       senaste = avgPlan;
     });
     const kommande = [...resor.values()].filter(r => new Date(r.avgVantad) >= nu).length;
-    if (kommande >= KOMMANDE || !senaste) break;
+    if (kommande >= g.kommande || !senaste) break;
     fran = new Date(new Date(senaste).getTime() + 60000);
   }
   const alla = [...resor.values()].sort((a, b) => a.avgPlan.localeCompare(b.avgPlan));
   const gatt = alla.filter(r => new Date(r.avgVantad) < nu);
-  const kommande = alla.filter(r => new Date(r.avgVantad) >= nu).slice(0, KOMMANDE);
-  return { gatt: gatt[gatt.length - 1] || null, kommande, alla };
-}
-function hamtaAllaInMotStan(g) {
-  // Alla tåg mot nästa station = alla tåg in mot stan, även de som vänder tidigare
-  const alla = hamtaResor(g, g.allaVia);
-  // Ankomsttider till T-Centralen för de tåg som går dit
-  const tc = hamtaResor(g);
-  const tcPerAvgang = new Map(tc.alla.map(r => [r.avgPlan, r]));
-  const exempel = tc.alla[0];
-  // Stationerna före T-Centralen – slutar ett tåg på någon av dem vänder det innan
-  const fore = new Set(exempel ? exempel.hallplatser.slice(0, -1) : []);
-  const restid = exempel ? minuterMellan(exempel.frammePlan, exempel.avgPlan) : null;
-  [alla.gatt, ...alla.kommande].filter(Boolean).forEach(r => {
-    const m = tcPerAvgang.get(r.avgPlan);
-    if (m) { r.framme = m.framme; r.frammePlan = m.frammePlan; }
-    else if (fore.has(hallplats(r.slutstation))) { r.kortTill = r.slutstation; }
-    else if (restid !== null) { r.frammePlan = plusMinuter(r.avgPlan, restid); r.framme = plusMinuter(r.avgVantad, restid); }
-  });
-  return alla;
+  const kommande = alla.filter(r => new Date(r.avgVantad) >= nu).slice(0, g.kommande);
+  return { gatt: gatt[gatt.length - 1] || null, kommande };
 }
 const minuterMellan = (a, b) => Math.round((new Date(a) - new Date(b)) / 60000);
 function tidHtml(ny, planerad, visaBada) {
@@ -306,14 +316,12 @@ function radHtml(r, g, gatt) {
   const klass = ['row', gatt ? 'past' : '', r.installd ? 'cancelled' : ''].join(' ').trim();
   return `<div class="${klass}"><span class="t">${tidHtml(r.avgVantad, r.avgPlan, visaBada)}</span>` +
          `<span class="badge ${g.typ}">${g.linje}</span>` +
-         (r.kortTill
-           ? `<span class="via"><em>→ ${esc(r.kortTill)}</em></span>`   // vänder före T-Centralen
-           : `<span class="via">→ <b>${tidHtml(r.framme, r.frammePlan, visaBada)}</b></span>`) + `${tagg}</div>`;
+         `<span class="via">→ <b>${tidHtml(r.framme, r.frammePlan, visaBada)}</b></span>${tagg}</div>`;
 }
 function laddaAvgangar(g) {
   const el = document.getElementById(g.el);
   try {
-    const { gatt, kommande } = g.allaVia ? hamtaAllaInMotStan(g) : hamtaResor(g);
+    const { gatt, kommande } = hamtaResor(g);
     const rader = (gatt ? [radHtml(gatt, g, true)] : []).concat(kommande.map(r => radHtml(r, g, false)));
     el.innerHTML = rader.length ? rader.join('') : '<div class="msg">Inga avgångar hittades</div>';
   } catch (e) {
@@ -379,9 +387,15 @@ function esc(s) {
   const m = manfas();
   document.getElementById('moon').innerHTML = manIkon(m) + `<span>${manText(m)}</span>`;
 
-  GRUPPER.forEach(laddaAvgangar);
+  const grupper = arHelg(nu.iso) ? HELG : VARDAG;
+  document.getElementById('dep').innerHTML = grupper.map(g =>
+    `<div><div class="grp-h"><b>${g.titel}</b><small>från ${g.fran_namn}</small></div>` +
+    `<div id="${g.el}"><div class="msg">Hämtar avgångar …</div></div>` +
+    `<div class="stor" id="${g.el}-stor" hidden></div></div>`).join('');
+
+  grupper.forEach(laddaAvgangar);
   const data = laddaData(nu.iso);
-  GRUPPER.forEach(g => visaStorningar(g, data));
+  grupper.forEach(g => visaStorningar(g, data));
 })();
 </script>
 </body>
