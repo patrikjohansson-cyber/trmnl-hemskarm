@@ -36,7 +36,8 @@ body { width: 800px; height: 480px; overflow: hidden; }
 .s-top .date span { font-weight: 400; color: var(--ink-2); margin-left: 10px; font-size: 18px; }
 .top-r { display: flex; align-items: center; gap: 14px; }
 .moon { display: flex; align-items: center; gap: 8px; font-size: 16px; color: var(--ink-2); }
-.upd { font-size: 15px; color: var(--ink-2); border-left: 1px solid var(--ink-1); padding-left: 14px; }
+/* När skärmen senast uppdaterades – liten, så att den inte läses som en klocka */
+.upd { font-size: 11px; color: var(--ink-2); border-left: 1px solid var(--ink-1); padding-left: 14px; line-height: 1.2; text-align: right; }
 
 .s-body { display: grid; grid-template-columns: 1fr 1px 300px; padding: 14px 18px 12px; gap: 0 18px; min-height: 0; }
 .s-div { background: var(--ink-2); }
@@ -54,6 +55,8 @@ body { width: 800px; height: 480px; overflow: hidden; }
 .tider { display: inline-flex; flex-direction: column; line-height: 1.05; }
 .tider .gammal { font-size: 13px; font-weight: 400; color: var(--ink-2); letter-spacing: 0; }
 .row .via { display: flex; align-items: center; gap: 6px; }
+.row .info { font-size: 14px; color: var(--ink-1); text-align: right; white-space: nowrap; }
+.row.past .info { color: var(--ink-2); }
 .row .t { font-size: 24px; font-weight: 700; letter-spacing: -0.01em; }
 /* Inställd: tiderna stryks över, men inte linjenummer eller etiketten "Inställd" */
 .row.cancelled .t, .row.cancelled .via { color: var(--ink-2); text-decoration: line-through; }
@@ -291,6 +294,8 @@ function hamtaResor(g, till = g.till) {
         avgVantad: ben.origin.departureTimeEstimated || avgPlan,
         framme: ben.destination.arrivalTimeEstimated || ben.destination.arrivalTimePlanned,
         frammePlan: ben.destination.arrivalTimePlanned,
+        // Antal hållplatser fram till målet (listan innehåller även avgångshållplatsen)
+        antalHpl: Math.max(0, (ben.stopSequence || []).length - 1),
         installd: (ben.realtimeStatus || []).some(s => String(s).includes('CANCEL')),
       });
       senaste = avgPlan;
@@ -312,7 +317,10 @@ function tidHtml(ny, planerad, visaBada) {
 }
 function radHtml(r, g, gatt) {
   const visaBada = !gatt && !r.installd;
-  const tagg = r.installd ? '<span class="dev light">Inställd</span>' : '<span></span>';
+  // Högerställt: "Inställd", annars total restid och antal hållplatser
+  const restid = minuterMellan(r.framme, r.avgVantad);
+  const tagg = r.installd ? '<span class="dev light">Inställd</span>'
+    : `<span class="info">${restid} min${r.antalHpl ? ` · ${r.antalHpl} hpl` : ''}</span>`;
   const klass = ['row', gatt ? 'past' : '', r.installd ? 'cancelled' : ''].join(' ').trim();
   return `<div class="${klass}"><span class="t">${tidHtml(r.avgVantad, r.avgPlan, visaBada)}</span>` +
          `<span class="badge ${g.typ}">${g.linje}</span>` +
@@ -383,7 +391,7 @@ function esc(s) {
   const nu = stockholmNu();
   document.getElementById('date').innerHTML =
     stor(dagNamn(nu.iso, { weekday: 'long', day: 'numeric', month: 'long' })) + `<span>v. ${isoVecka(nu.iso)}</span>`;
-  document.getElementById('upd').textContent = nu.tid;
+  document.getElementById('upd').innerHTML = `Uppdaterad<br>${nu.tid}`;
   const m = manfas();
   document.getElementById('moon').innerHTML = manIkon(m) + `<span>${manText(m)}</span>`;
 
