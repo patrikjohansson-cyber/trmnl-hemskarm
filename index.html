@@ -130,6 +130,7 @@ body { width: 800px; height: 480px; overflow: hidden; }
 const TZ = 'Europe/Stockholm';     // TRMNL tar skärmdumpen från en server i annan tidszon
 // SL:s reseplanerare ger både avgångs- och ankomsttid, och kräver ingen nyckel
 const RESEPLANERARE = 'https://journeyplanner.integration.sl.se/v2/trips';
+const DATA_URL = 'https://patrikjohansson-cyber.github.io/trmnl-hemskarm/data.json';
 const ASTRAKANGATAN = '9091001000003832';
 const TUNNELBANA = { el: 'metro', typ: 'metro', linje: '19', titel: 'Tunnelbana → T-Centralen', fran_namn: 'Hässelby gård',
   fran: '9091001000009101', till: '9091001000009001', bakatMin: 12 };
@@ -355,8 +356,10 @@ function visaStorningar(g, data) {
 function laddaData(idag) {
   let data;
   try {
-    data = hamtaJson('data.json?t=' + Date.now());
+    // Hela adressen med flit: TRMNL kan ladda sidan utan att relativa adresser fungerar
+    data = hamtaJson(DATA_URL + '?t=' + Date.now());
   } catch (e) {
+    document.getElementById('cal').insertAdjacentHTML('beforeend', '<div class="msg">Kunde inte hämta kalendern</div>');
     return null;
   }
 
