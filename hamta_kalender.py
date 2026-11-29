@@ -26,7 +26,7 @@ def main() -> None:
     utfil = sys.argv[1] if len(sys.argv) > 1 else "data.json"
     # Flera kalendrar går bra: adresserna skiljs åt med radbrytning, mellanslag eller komma
     # Klarar även adresser som klistrats in direkt efter varandra utan mellanrum
-    adresser = re.findall(r"https?://.+?(?=https?://|[\s,]|$)", os.environ.get("GOOGLE_ICAL_URL", ""))
+    adresser = re.findall(r"https?://.+?(?=https?://|[\s,;\"'<>]|$)", os.environ.get("GOOGLE_ICAL_URL", ""))
     if not adresser:
         sys.exit("GOOGLE_ICAL_URL saknas – lägg in kalenderns hemliga adress som hemlighet i GitHub.")
 
@@ -38,6 +38,10 @@ def main() -> None:
                 innehall = svar.read()
         except Exception as fel:
             kod = getattr(fel, "code", None)
+            # Ofarlig felsökning: visar bara adressens form, aldrig själva adressen
+            form = "ical-adress" if "/calendar/ical/" in adress else "INTE en ical-adress"
+            slut = "slutar på .ics" if adress.endswith(".ics") else "slutar INTE på .ics"
+            print(f"Kalender {nr}: {form}, {slut}, {len(adress)} tecken")
             print(f"Kalender {nr}: kunde inte hämtas ({type(fel).__name__}"
                   f"{f' {kod}' if kod else ''}), hoppar över den")
             continue
