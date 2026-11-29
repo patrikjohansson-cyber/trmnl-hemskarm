@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=800, initial-scale=1">
+<title>Hemskärm</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+/* Skärmen är exakt 800×480 och använder bara de fyra nivåerna i 2-bit-läget */
+:root {
+  --ink-0: #000000;
+  --ink-1: #555555;
+  --ink-2: #AAAAAA;
+  --ink-3: #FFFFFF;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--ink-3); }
+body { width: 800px; height: 480px; overflow: hidden; }
+
+.screen {
+  width: 800px; height: 480px;
+  background: var(--ink-3); color: var(--ink-0);
+  font-family: "Atkinson Hyperlegible", "Inter", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  display: grid; grid-template-rows: 44px 1fr;
+}
+
+/* Topprad */
+.s-top {
+  background: var(--ink-0); color: var(--ink-3);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 18px;
+}
+.s-top .date { font-size: 22px; font-weight: 700; }
+.s-top .date span { font-weight: 400; color: var(--ink-2); margin-left: 10px; font-size: 18px; }
+.top-r { display: flex; align-items: center; gap: 14px; }
+.moon { display: flex; align-items: center; gap: 8px; font-size: 16px; color: var(--ink-2); }
+.upd { font-size: 15px; color: var(--ink-2); border-left: 1px solid var(--ink-1); padding-left: 14px; }
+
+.s-body { display: grid; grid-template-columns: 1fr 1px 300px; padding: 14px 18px 12px; gap: 0 18px; min-height: 0; }
+.s-div { background: var(--ink-2); }
+
+/* Avgångar */
+.dep { display: grid; gap: 14px; align-content: start; }
+.grp-h {
+  display: flex; align-items: baseline; justify-content: space-between;
+  border-bottom: 2px solid var(--ink-0); padding-bottom: 2px; margin-bottom: 4px;
+}
+.grp-h b { font-size: 19px; }
+.grp-h small { font-size: 13px; color: var(--ink-1); }
+.row { display: grid; grid-template-columns: 74px 44px 1fr auto; align-items: center; height: 29px; gap: 8px; }
+.row .t { font-size: 24px; font-weight: 700; letter-spacing: -0.01em; }
+.row.cancelled .t { color: var(--ink-2); text-decoration: line-through; }
+.badge {
+  height: 22px; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 15px; font-weight: 700; padding: 0 5px;
+}
+.badge.metro { background: var(--ink-0); color: var(--ink-3); }
+.badge.bus { border: 2px solid var(--ink-0); }
+.row .via { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .via em { font-style: normal; color: var(--ink-1); }
+.row .dev { font-size: 13px; font-weight: 700; background: var(--ink-1); color: var(--ink-3); padding: 1px 6px; }
+.row .dev.light { background: var(--ink-2); color: var(--ink-0); }
+.msg { font-size: 16px; color: var(--ink-1); padding: 4px 0; }
+
+/* Högerspalt */
+.side { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow: hidden; }
+.remember { border: 3px solid var(--ink-0); flex: none; }
+.remember h3 {
+  margin: 0; background: var(--ink-0); color: var(--ink-3);
+  font-size: 15px; letter-spacing: .08em; text-transform: uppercase; padding: 4px 10px;
+}
+.remember ul { list-style: none; margin: 0; padding: 6px 10px 8px; display: grid; gap: 4px; }
+.remember li { font-size: 20px; font-weight: 700; line-height: 1.2; display: flex; gap: 8px; }
+.remember li::before { content: ""; flex: 0 0 12px; height: 12px; border: 2px solid var(--ink-0); margin-top: 5px; }
+
+.cal { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; overflow: hidden; }
+.cal-h { font-size: 15px; letter-spacing: .08em; text-transform: uppercase; font-weight: 700; border-bottom: 2px solid var(--ink-0); padding-bottom: 2px; flex: none; }
+.day { display: grid; gap: 2px; flex: none; }
+.day-l { background: var(--ink-2); font-size: 13px; font-weight: 700; padding: 1px 6px; justify-self: start; }
+.day-l.today { background: var(--ink-0); color: var(--ink-3); }
+.ev { display: grid; grid-template-columns: 58px 1fr; gap: 8px; font-size: 16px; line-height: 1.25; }
+.ev .h { color: var(--ink-1); font-weight: 700; }
+.ev .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+</style>
+</head>
+<body>
+<div class="screen">
+  <div class="s-top">
+    <div class="date" id="date"></div>
+    <div class="top-r">
+      <div class="moon" id="moon"></div>
+      <div class="upd" id="upd"></div>
+    </div>
+  </div>
+
+  <div class="s-body">
+    <section class="dep">
+      <div>
+        <div class="grp-h"><b>Buss 119 mot Spånga station</b><small>från Astrakangatan</small></div>
+        <div id="bus"><div class="msg">Hämtar avgångar …</div></div>
+      </div>
+      <div>
+        <div class="grp-h"><b>Tunnelbana mot T-Centralen</b><small>från Hässelby gård</small></div>
+        <div id="metro"><div class="msg">Hämtar avgångar …</div></div>
+      </div>
+    </section>
+
+    <div class="s-div"></div>
+
+    <aside class="side">
+      <div class="remember" id="remember" hidden>
+        <h3>Kom ihåg idag</h3>
+        <ul id="remember-list"></ul>
+      </div>
+      <div class="cal" id="cal">
+        <div class="cal-h">Kalender</div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+// ---- Inställningar ----
+const TZ = 'Europe/Stockholm';     // TRMNL tar skärmdumpen från en server i annan tidszon
+const ANTAL_AVGANGAR = 5;
+const SL = 'https://transport.integration.sl.se/v1/sites';
+const GRUPPER = [
+  // Astrakangatan, buss 119, riktning 1 = mot Spånga station
+  { el: 'bus',   url: SL + '/3832/departures?transport=BUS&line=119&direction=1&forecast=120', typ: 'bus' },
+  // Hässelby gård, tunnelbana, riktning 2 = in mot stan (T-Centralen)
+  { el: 'metro', url: SL + '/9101/departures?transport=METRO&direction=2&forecast=120', typ: 'metro' },
+];
+
+// ---- Datum och tid i svensk tid ----
+function stockholmNu() {
+  // Delar upp "nu" i svensk tid, oavsett var skärmdumpen tas
+  const p = Object.fromEntries(new Intl.DateTimeFormat('sv-SE', {
+    timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hour12: false
+  }).formatToParts(new Date()).map(x => [x.type, x.value]));
+  return { iso: `${p.year}-${p.month}-${p.day}`, tid: `${p.hour}:${p.minute}` };
+}
+function isoVecka(iso) {
+  const d = new Date(iso + 'T12:00:00Z');
+  const dag = (d.getUTCDay() + 6) % 7;
+  d.setUTCDate(d.getUTCDate() - dag + 3);
+  const forstaTorsdag = new Date(Date.UTC(d.getUTCFullYear(), 0, 4));
+  return 1 + Math.round(((d - forstaTorsdag) / 86400000 - 3 + ((forstaTorsdag.getUTCDay() + 6) % 7)) / 7);
+}
+function dagNamn(iso, opts) {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'UTC', ...opts }).format(new Date(iso + 'T12:00:00Z'));
+}
+function plusDagar(iso, n) {
+  const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+const stor = s => s.charAt(0).toUpperCase() + s.slice(1);
+
+// ---- Månfas ----
+function manfas() {
+  const SYNOD = 29.530588853;
+  const REF_NYMANE = Date.UTC(2000, 0, 6, 18, 14);   // känd nymåne
+  const alder = (((Date.now() - REF_NYMANE) / 86400000) % SYNOD + SYNOD) % SYNOD;
+  const belyst = (1 - Math.cos(2 * Math.PI * alder / SYNOD)) / 2;
+  const tillFull = ((SYNOD / 2 - alder) % SYNOD + SYNOD) % SYNOD;
+  return { alder, belyst, tillFull, tilltagande: alder < SYNOD / 2 };
+}
+function manIkon(m) {
+  // Grå skiva med den upplysta delen i vitt; tilltagande måne lyser på höger sida
+  const r = 11, c = 12;
+  const rx = (r * Math.abs(1 - 2 * m.belyst)).toFixed(2);
+  const yttre = m.tilltagande ? 1 : 0;
+  const terminator = m.belyst < 0.5 ? (m.tilltagande ? 0 : 1) : (m.tilltagande ? 1 : 0);
+  return `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="${c}" cy="${c}" r="${r}" fill="#555555"/>
+    <path d="M${c},${c - r} A${r},${r} 0 0 ${yttre} ${c},${c + r} A${rx},${r} 0 0 ${terminator} ${c},${c - r} Z" fill="#FFFFFF"/>
+  </svg>`;
+}
+function manText(m) {
+  const d = Math.round(m.tillFull);
+  if (d === 0) return 'Fullmåne idag';
+  if (d === 1) return 'Fullmåne i morgon';
+  return `Fullmåne om ${d} dagar`;
+}
+
+// ---- Avgångar från SL ----
+const minuter = s => { const [h, m] = s.slice(11, 16).split(':').map(Number); return h * 60 + m; };
+function radHtml(a, typ) {
+  const planerad = a.scheduled.slice(11, 16);
+  const forsening = a.expected ? minuter(a.expected) - minuter(a.scheduled) : 0;
+  const installd = a.state === 'CANCELLED';
+  let tagg = '';
+  if (installd) tagg = '<span class="dev light">Inställd</span>';
+  else if (forsening >= 2) tagg = `<span class="dev">+${forsening} min</span>`;
+  const via = typ === 'metro' ? `${a.destination} <em>· via T-Centralen</em>` : a.destination;
+  return `<div class="row${installd ? ' cancelled' : ''}"><span class="t">${planerad}</span>` +
+         `<span class="badge ${typ}">${a.line.designation}</span><span class="via">${via}</span>${tagg || '<span></span>'}</div>`;
+}
+async function laddaAvgangar(g) {
+  const el = document.getElementById(g.el);
+  try {
+    const svar = await fetch(g.url);
+    if (!svar.ok) throw new Error(svar.status);
+    const data = await svar.json();
+    const lista = data.departures.slice(0, ANTAL_AVGANGAR);
+    el.innerHTML = lista.length
+      ? lista.map(a => radHtml(a, g.typ)).join('')
+      : '<div class="msg">Inga avgångar den närmaste timmen</div>';
+  } catch (e) {
+    el.innerHTML = '<div class="msg">Kunde inte hämta avgångar från SL</div>';
+  }
+}
+
+// ---- Kom ihåg och kalender från data.json ----
+async function laddaData(idag) {
+  let data;
+  try {
+    const svar = await fetch('data.json?t=' + Date.now());
+    data = await svar.json();
+  } catch (e) {
+    return;
+  }
+
+  const idagLista = (data.komIhag || []).filter(x => x.datum === idag);
+  if (idagLista.length) {
+    document.getElementById('remember-list').innerHTML = idagLista.map(x => `<li>${esc(x.text)}</li>`).join('');
+    document.getElementById('remember').hidden = false;
+  }
+
+  const cal = document.getElementById('cal');
+  const imorgon = plusDagar(idag, 1);
+  const perDag = {};
+  (data.kalender || []).filter(h => h.datum >= idag).forEach(h => (perDag[h.datum] ||= []).push(h));
+  Object.keys(perDag).sort().forEach(datum => {
+    const etikett = datum === idag ? 'Idag' : datum === imorgon ? 'I morgon'
+      : stor(dagNamn(datum, { weekday: 'short' }).replace('.', '')) + ' ' + dagNamn(datum, { day: 'numeric', month: 'short' }).replace('.', '');
+    const dag = document.createElement('div');
+    dag.className = 'day';
+    dag.innerHTML = `<span class="day-l${datum === idag ? ' today' : ''}">${etikett}</span>` +
+      perDag[datum].sort((a, b) => (a.tid || '').localeCompare(b.tid || ''))
+        .map(h => `<div class="ev"><span class="h">${h.tid || 'Heldag'}</span><span class="n">${esc(h.titel)}</span></div>`).join('');
+    cal.appendChild(dag);
+  });
+  // Ta bort dagar längst ner tills allt får plats
+  while (cal.scrollHeight > cal.clientHeight && cal.querySelectorAll('.day').length > 1) {
+    cal.lastElementChild.remove();
+  }
+}
+function esc(s) {
+  return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+// ---- Start ----
+(async function () {
+  const nu = stockholmNu();
+  document.getElementById('date').innerHTML =
+    stor(dagNamn(nu.iso, { weekday: 'long', day: 'numeric', month: 'long' })) + `<span>v. ${isoVecka(nu.iso)}</span>`;
+  document.getElementById('upd').textContent = nu.tid;
+  const m = manfas();
+  document.getElementById('moon').innerHTML = manIkon(m) + `<span>${manText(m)}</span>`;
+
+  await Promise.all([...GRUPPER.map(laddaAvgangar), laddaData(nu.iso)]);
+})();
+</script>
+</body>
+</html>
