@@ -25,7 +25,8 @@ ANTAL_DAGAR = 7   # idag och sex dagar framåt; skärmen visar så många som f�
 def main() -> None:
     utfil = sys.argv[1] if len(sys.argv) > 1 else "data.json"
     # Flera kalendrar går bra: adresserna skiljs åt med radbrytning, mellanslag eller komma
-    adresser = [a for a in re.split(r"[\s,]+", os.environ.get("GOOGLE_ICAL_URL", "")) if a]
+    # Klarar även adresser som klistrats in direkt efter varandra utan mellanrum
+    adresser = re.findall(r"https?://.+?(?=https?://|[\s,]|$)", os.environ.get("GOOGLE_ICAL_URL", ""))
     if not adresser:
         sys.exit("GOOGLE_ICAL_URL saknas – lägg in kalenderns hemliga adress som hemlighet i GitHub.")
 
@@ -36,7 +37,9 @@ def main() -> None:
             with urllib.request.urlopen(adress, timeout=30) as svar:
                 innehall = svar.read()
         except Exception as fel:
-            print(f"Kalender {nr}: kunde inte hämtas ({type(fel).__name__}), hoppar över den")
+            kod = getattr(fel, "code", None)
+            print(f"Kalender {nr}: kunde inte hämtas ({type(fel).__name__}"
+                  f"{f' {kod}' if kod else ''}), hoppar över den")
             continue
         if not innehall.lstrip().startswith(b"BEGIN:VCALENDAR"):
             # Google svarar med en inloggningssida om adressen inte är den hemliga iCal-adressen
