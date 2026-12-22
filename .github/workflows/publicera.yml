@@ -6,7 +6,8 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: "*/15 * * * *"
+    # Udda minuter med flit: GitHub är hårdast belastat vid hel timme och kan då stryka körningar
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
 
 permissions:
