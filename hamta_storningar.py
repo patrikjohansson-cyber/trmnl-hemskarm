@@ -28,7 +28,8 @@ GRUPPER = {
     "bus119": {"linjer": ["119"], "fran": "9091001000003832", "till": "9091001000003835"},
     "busFrihet": {"linjer": ["541", "543"], "fran": "9091001000003832", "till": "9091001000005875"},
     "busVallingby": {"linjer": ["541", "543", "518"], "fran": "9091001000003832", "till": "9091001000009103"},
-    "metro": {"linjer": ["17", "18", "19"], "fran": "9091001000009101", "till": "9091001000009001"},
+    # Bara 19: linje 17 och 18 ger mest meddelanden om turer söderifrån som inte når Hässelby gård
+    "metro": {"linjer": ["19"], "fran": "9091001000009101", "till": "9091001000009001"},
 }
 
 
