@@ -33,7 +33,8 @@ body { width: 800px; height: 480px; overflow: hidden; }
   padding: 0 18px;
 }
 .s-top .date { font-size: 22px; font-weight: 700; }
-.s-top .date span { font-weight: 400; color: var(--ink-2); margin-left: 10px; font-size: 18px; }
+.s-top .date span { font-weight: 400; color: var(--ink-2); font-size: 18px; }
+.s-top .stjarna { width: 16px; height: 16px; vertical-align: -1px; margin: 0 2px; }
 .top-r { display: flex; align-items: center; gap: 14px; }
 .moon { display: flex; align-items: center; gap: 8px; font-size: 16px; color: var(--ink-2); }
 /* När skärmen senast uppdaterades – liten, så att den inte läses som en klocka */
@@ -99,6 +100,24 @@ body { width: 800px; height: 480px; overflow: hidden; }
 .day:not(:last-child) { padding-bottom: 6px; border-bottom: 1px solid var(--ink-2); }
 .ev { padding-left: 10px; }
 .ev .tom { color: var(--ink-1); }
+
+/* Väder under kalendern: stora delen till vänster, tre tidsperioder till höger */
+.vader { flex: none; border-top: 2px solid var(--ink-0); padding-top: 8px; display: flex; align-items: center; justify-content: space-between; min-height: 103px; }
+.vader svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+.v-nu { display: flex; align-items: center; gap: 8px; }
+.v-temp { font-size: 34px; font-weight: 700; line-height: 1; white-space: nowrap; }
+.v-lag { font-size: 16px; line-height: 1.2; white-space: nowrap; }
+.v-regn { margin-top: 3px; font-size: 14px; line-height: 1.3; color: var(--ink-1); white-space: nowrap; }
+.v-regn.mitt { width: 56px; text-align: center; }   /* bara mängden: centrerad under ikonen */
+.v-hoger { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.v-rutor { display: flex; gap: 4px; }
+.v-ruta { width: 48px; display: flex; flex-direction: column; align-items: center; font-size: 13px; line-height: 1.2; white-space: nowrap; }
+.v-ruta b { font-size: 16px; }
+.v-ruta.past { color: var(--ink-2); }
+.v-ruta.delare { box-sizing: content-box; padding-right: 4px; border-right: 1px solid var(--ink-2); }
+.v-imorgon { width: 100px; display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 13px; line-height: 1.2; white-space: nowrap; }
+.v-imorgon i { width: 7px; height: 7px; margin-bottom: 7px; border: solid var(--ink-0); border-width: 0 0 1px 1px; }
+.v-imorgon i:last-child { border-width: 0 1px 1px 0; }
 </style>
 </head>
 <body>
@@ -121,6 +140,7 @@ body { width: 800px; height: 480px; overflow: hidden; }
       <div class="cal" id="cal">
         <div class="cal-h">Kalender</div>
       </div>
+      <div class="vader" id="vader"></div>
     </aside>
   </div>
 </div>
@@ -131,6 +151,8 @@ const TZ = 'Europe/Stockholm';     // TRMNL tar skärmdumpen från en server i a
 // SL:s reseplanerare ger både avgångs- och ankomsttid, och kräver ingen nyckel
 const RESEPLANERARE = 'https://journeyplanner.integration.sl.se/v2/trips';
 const DATA_URL = 'https://patrikjohansson-cyber.github.io/trmnl-hemskarm/data.json';
+// SMHI:s prognos för Hässelby gård, samma adress som i hamta_vader.py. Kräver ingen nyckel
+const SMHI_URL = 'https://opendata-download-metfcst.smhi.se/api/category/snow1g/version/1/geotype/point/lon/17.844/lat/59.367/data.json';
 const ASTRAKANGATAN = '9091001000003832';
 // Linje 17 kör sträckan i stället för 19 sena kvällar och tidiga helgmorgnar
 const TUNNELBANA = { el: 'metro', typ: 'metro', linje: ['17', '18', '19'], titel: 'Tunnelbana → T-Centralen', fran_namn: 'Hässelby gård',
@@ -365,9 +387,12 @@ function laddaAvgangar(g) {
   }
 }
 
+// Enstaka försenade avgångar syns redan på tiderna. Allmänna meddelanden som "Förseningar" visas
+const SYNS_PA_TIDERNA = /^(försenad avgång|beräknas bli försenad)/i;
 function visaStorningar(g, data) {
   // Störningar från GitHub-körningen plus reseplanerarens live-meddelanden
-  const lista = [...new Set([...((data && data.storningar && data.storningar[g.el]) || []), ...(g.liveInfo || [])])];
+  const lista = [...new Set([...((data && data.storningar && data.storningar[g.el]) || []), ...(g.liveInfo || [])])]
+    .filter(t => !SYNS_PA_TIDERNA.test(t));
   if (!lista.length) return;
   const el = document.getElementById(g.el + '-stor');
   el.innerHTML = `<span class="ikon">!</span><span class="text">${esc(lista[0])}</span>` +
@@ -406,21 +431,130 @@ function laddaData(idag) {
         : '<div class="ev"><span class="h"></span><span class="n tom">Inget inplanerat</span></div>');
     cal.appendChild(dag);
   });
+  trimmaKalender();
+  return data;
+}
+function trimmaKalender() {
   // Ta bort dagar längst ner tills allt får plats
+  const cal = document.getElementById('cal');
   while (cal.scrollHeight > cal.clientHeight && cal.querySelectorAll('.day').length > 1) {
     cal.lastElementChild.remove();
   }
-  return data;
 }
 function esc(s) {
   return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 }
 
+// ---- Väder ----
+// Ikonerna ritas i tre lager: sol, moln och nederbörd
+const MOLN = 'M7 17a4 4 0 0 1-.5-7.97 5.5 5.5 0 0 1 10.6-1A4.5 4.5 0 0 1 17 17Z';
+const VADERTYP = {
+  sol: { sol: 'M12 7.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9ZM12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1' },
+  halvklart: { sol: 'M17 2.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z', moln: MOLN },
+  moln: { moln: MOLN },
+  regn: { moln: MOLN, fall: 'M8 19.5l-1 3M12.5 19.5l-1 3M17 19.5l-1 3', ord: 'Regn' },
+  blotsno: { moln: MOLN, fall: 'M8 19.5l-1 3M12.5 21v.01M17 19.5l-1 3', ord: 'Blötsnö' },
+  sno: { moln: MOLN, fall: 'M8 20v.01M12 22v.01M16 20v.01', ord: 'Snö' },
+  aska: { moln: MOLN, fall: 'M12.5 18l-2 2.5h3l-2 2.5', ord: 'Åska' },
+};
+function vadertyp(symbol) {
+  // SMHI:s vädersymboler 1–27
+  if (symbol <= 2) return 'sol';
+  if (symbol <= 4) return 'halvklart';
+  if (symbol <= 7) return 'moln';
+  if (symbol === 11 || symbol === 21) return 'aska';
+  if (symbol <= 10 || (symbol >= 18 && symbol <= 20)) return 'regn';
+  if (symbol <= 14 || (symbol >= 22 && symbol <= 24)) return 'blotsno';
+  return 'sno';
+}
+const BLOTT = 0.1;   // mm per timme som räknas som nederbörd
+function vaderTimmar(timmar) {
+  // Gör om { sluttid: värden } till en sorterad lista med varje timmes start i svensk tid
+  return Object.keys(timmar).sort().filter(t => typeof timmar[t].temp === 'number').map(t => {
+    const slut = new Date(t).getTime();
+    const p = Object.fromEntries(new Intl.DateTimeFormat('sv-SE', {
+      timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hour12: false
+    }).formatToParts(new Date(slut - 3600000)).map(x => [x.type, x.value]));
+    return { ...timmar[t], slut, datum: `${p.year}-${p.month}-${p.day}`, timme: Number(p.hour) % 24 };
+  });
+}
+function sammanfatta(lista) {
+  // Mängd och ikon: nederbörd går före, annars det vanligaste vädret
+  if (!lista.length) return null;
+  const blota = lista.filter(t => t.mm >= BLOTT);
+  const typer = lista.map(t => vadertyp(t.symbol));
+  const antal = typ => typer.filter(x => x === typ).length;
+  let typ = typer.reduce((a, x) => antal(x) > antal(a) ? x : a);
+  if (blota.length) {
+    const blotast = blota.reduce((a, t) => t.mm > a.mm ? t : a);
+    typ = vadertyp(blotast.symbol);
+    if (!VADERTYP[typ].ord) typ = blotast.temp <= 0 ? 'sno' : 'regn';
+  } else if (VADERTYP[typ].ord) typ = 'moln';
+  return { typ, mm: blota.reduce((a, t) => a + t.mm, 0), start: blota[0] || null,
+    hogst: Math.max(...lista.map(t => t.temp)), lagst: Math.min(...lista.map(t => t.temp)),
+    vind: Math.max(...lista.map(t => t.vind || 0)) };
+}
+function vaderNu(timmar, nu, nuMs) {
+  // Räknar ut allt som visas. Stora delen gäller från nu till 18 (skoldagen),
+  // och efter kl. 12 till midnatt. Efter 18 visar rutorna även i morgon.
+  const lista = vaderTimmar(timmar);
+  const timme = Number(nu.tid.slice(0, 2)) % 24;
+  const imorgon = plusDagar(nu.iso, 1);
+  const kvar = lista.filter(t => t.datum === nu.iso && t.slut > nuMs && t.timme < (timme < 12 ? 18 : 24));
+  const kvall = timme >= 18;
+  const rutor = (kvall ? [[nu.iso, 18], [imorgon, 6], [imorgon, 12]] : [[nu.iso, 6], [nu.iso, 12], [nu.iso, 18]])
+    .map(([datum, fran]) => {
+      const s = sammanfatta(lista.filter(t => t.datum === datum && t.timme >= fran && t.timme < fran + 6));
+      return { namn: `${String(fran).padStart(2, '0')}–${fran + 6}`, past: datum === nu.iso && timme >= fran + 6,
+        s, temp: s && (fran === 18 ? s.lagst : s.hogst) };   // kvällen: lägsta, annars högsta
+    });
+  return { kvall, rutor, temp: kvar.length ? kvar[0].temp : null, s: sammanfatta(kvar),
+    faller: kvar.length > 0 && kvar[0].mm >= BLOTT };
+}
+const grader = t => t === null ? '–' : String(Math.round(t)).replace(/^-0$/, '0').replace('-', '−') + '°';
+const mangd = mm => mm === 0 ? '0' : mm < 1 ? mm.toFixed(1).replace('.', ',').replace(/,0$/, '') : String(Math.round(mm));
+function vaderIkon(typ, storlek, linje) {
+  const v = VADERTYP[typ] || {};
+  const lager = (d, extra) => d ? `<path d="${d}" ${extra}/>` : '';
+  return `<svg width="${storlek}" height="${storlek}" viewBox="0 0 24 24" stroke-width="${linje}" aria-hidden="true">` +
+    lager(v.sol, storlek > 40 ? 'fill="#AAAAAA"' : '') + lager(v.moln, 'fill="#FFFFFF"') + lager(v.fall, `stroke-width="${linje + 0.4}"`) + '</svg>';
+}
+function laddaVader(nu, data) {
+  const el = document.getElementById('vader');
+  const timmar = { ...((data && data.vader && data.vader.timmar) || {}) };   // sparade timmar från GitHub
+  try {
+    hamtaJson(SMHI_URL).timeSeries.forEach(t => {
+      const d = t.data;
+      timmar[t.time] = { temp: d.air_temperature, mm: d.precipitation_amount_mean, vind: d.wind_speed, symbol: d.symbol_code };
+    });
+  } catch (e) { /* SMHI svarar inte: de sparade timmarna får räcka */ }
+  const v = vaderNu(timmar, nu, Date.now());
+  if (!v.s) {
+    el.innerHTML = '<div class="msg">Kunde inte hämta vädret</div>';
+    return;
+  }
+  const mm = `(${mangd(v.s.mm)} mm)`;
+  const text = !v.s.start ? 'Ingen nederbörd' : v.faller ? mm
+    : `${VADERTYP[v.s.typ].ord} från kl ${String(v.s.start.timme).padStart(2, '0')} ${mm}`;
+  el.innerHTML =
+    `<div><div class="v-nu">${vaderIkon(v.s.typ, 56, 1.6)}<div><div class="v-temp">${grader(v.temp)}</div>` +
+    `<div class="v-lag">lägst ${grader(v.s.lagst)}</div></div></div>` +
+    `<div class="v-regn${v.faller ? ' mitt' : ''}">${text}</div></div>` +
+    '<div class="v-hoger"><div class="v-rutor">' + v.rutor.map((r, i) =>
+      `<div class="v-ruta${r.past ? ' past' : ''}${v.kvall && i === 0 ? ' delare' : ''}"><span>${r.namn}</span>` +
+      vaderIkon(r.s && r.s.typ, 26, 1.8) + `<b>${grader(r.temp)}</b>` +
+      `<span>${r.s ? mangd(r.s.mm) : '–'} mm</span><span>${r.s ? Math.round(r.s.vind) : '–'} m/s</span></div>`).join('') +
+    '</div>' + (v.kvall ? '<div class="v-imorgon"><i></i>I morgon<i></i></div>' : '') + '</div>';
+  trimmaKalender();   // väderraden är högre på kvällen
+}
+
 // ---- Start ----
 (function () {
   const nu = stockholmNu();
+  // ✦ ritas som bild, eftersom tecknet kan saknas i typsnitten på TRMNL:s server
+  const stjarna = '<svg class="stjarna" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0Q13.5 10.5 24 12Q13.5 13.5 12 24Q10.5 13.5 0 12Q10.5 10.5 12 0Z" fill="#FFFFFF"/></svg>';
   document.getElementById('date').innerHTML =
-    stor(dagNamn(nu.iso, { weekday: 'long', day: 'numeric', month: 'long' })) + `<span>v. ${isoVecka(nu.iso)}</span>`;
+    `${stjarna} ${stor(dagNamn(nu.iso, { weekday: 'long' }))} ${stjarna} ${dagNamn(nu.iso, { day: 'numeric', month: 'long' })} ${stjarna} <span>(v.${isoVecka(nu.iso)})</span>`;
   document.getElementById('upd').innerHTML = `Uppdaterad<br>${nu.tid}`;
   const m = manfas();
   document.getElementById('moon').innerHTML = manIkon(m) + `<span>${manText(m)}</span>`;
@@ -433,6 +567,7 @@ function esc(s) {
 
   // Kalendern först: den är snabb och ska synas även om SL svarar långsamt
   const data = laddaData(nu.iso);
+  laddaVader(nu, data);
   grupper.forEach(laddaAvgangar);
   grupper.forEach(g => visaStorningar(g, data));
 })();
