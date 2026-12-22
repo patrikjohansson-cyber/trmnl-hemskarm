@@ -13,6 +13,8 @@
   --ink-1: #555555;
   --ink-2: #AAAAAA;
   --ink-3: #FFFFFF;
+  /* Plastramen täcker nederkanten av skärmen, så inget innehåll ritas där */
+  --ram-botten: 12px;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--ink-3); }
@@ -23,7 +25,7 @@ body { width: 800px; height: 480px; overflow: hidden; }
   background: var(--ink-3); color: var(--ink-0);
   font-family: "Atkinson Hyperlegible", "Inter", system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
-  display: grid; grid-template-rows: 44px 1fr;
+  display: grid; grid-template-rows: 44px minmax(0, 1fr);
 }
 
 /* Topprad */
@@ -40,11 +42,12 @@ body { width: 800px; height: 480px; overflow: hidden; }
 /* När skärmen senast uppdaterades – liten, så att den inte läses som en klocka */
 .upd { font-size: 13px; color: var(--ink-2); border-left: 1px solid var(--ink-1); padding-left: 14px; line-height: 1.2; text-align: right; }
 
-.s-body { display: grid; grid-template-columns: 1fr 1px 340px; padding: 14px 18px 12px; gap: 0 18px; min-height: 0; }
+/* Raden låses till skärmens höjd, så att en lång SL-spalt inte kan trycka ner vädret under ramen */
+.s-body { display: grid; grid-template-columns: 1fr 1px 340px; grid-template-rows: minmax(0, 1fr); padding: 14px 18px var(--ram-botten); gap: 0 18px; min-height: 0; }
 .s-div { background: var(--ink-2); }
 
 /* Avgångar */
-.dep { display: grid; gap: 14px; align-content: start; }
+.dep { display: grid; gap: 14px; align-content: start; min-height: 0; overflow: hidden; }
 .grp-h {
   display: flex; align-items: baseline; justify-content: space-between;
   border-bottom: 2px solid var(--ink-0); padding-bottom: 2px; margin-bottom: 4px;
